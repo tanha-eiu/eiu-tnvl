@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hệ thống Báo cáo Thí nghiệm Vật lý — EIU</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/mathquill/0.10.1/mathquill.css">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+  /* ====== ĐIỀN ĐÚNG 6 GIÁ TRỊ NÀY TỪ FIREBASE CONSOLE (Project settings → General → Your apps) ====== */
+  const firebaseConfig = {
+    apiKey: "AIzaSyAtbQwE6kiuxHMwxPRtx2Y233d0hhmvfrI",
+    authDomain: "eiu-baocao-vatly.firebaseapp.com",
+    databaseURL: "https://eiu-baocao-vatly-default-rtdb.asia-southeast1.firebasedatabase.app", // lấy đúng URL có hậu tố vùng, xem cảnh báo màu vàng trong Console nếu sai
+    projectId: "eiu-baocao-vatly",
+    storageBucket: "eiu-baocao-vatly.appspot.com",
+    messagingSenderId: "303508416424",
+    appId: "1:303508416424:web:923435ddd5f1a287705f9d"
+  };
+  firebase.initializeApp(firebaseConfig);
+</script>
+<style>
+:root{
+  --ink:#1b2438; --ink-soft:#4a5570; --line:#d8d4c8; --line-soft:#e8e5db;
+  --paper:#fdfcf9; --bg:#eceae3;
+  --accent:#1f4b99; --accent-soft:#e7edf8; --accent-line:#b3c4e4;
+  --gold:#8a6a15; --gold-soft:#fdf6e0; --gold-line:#dcc887;
+  --red:#a02c26; --red-soft:#faeeec; --red-line:#e0b8b4;
+  --green:#2c6b3f; --green-soft:#e9f3ec; --green-line:#a9cdb5;
+  --ui:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --doc:"Times New Roman",Times,serif;
+  --math:"Cambria Math","Times New Roman",serif;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);font-family:var(--ui);color:var(--ink);font-size:14px;}
+button{font-family:var(--ui);cursor:pointer;}
+input,textarea,select{font-family:var(--ui);}
+.hidden{display:none!important;}
+
+#loginScreen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+.login-card{background:#fff;border:1px solid var(--line);width:100%;max-width:400px;padding:32px 30px;box-shadow:0 2px 12px rgba(0,0,0,.07);}
+.login-card h1{font-size:17px;margin:0 0 3px;}
+.login-card .sub{font-size:12.5px;color:var(--ink-soft);margin:0 0 22px;}
+.field{margin-bottom:13px;}
+.field label{display:block;font-size:12px;color:var(--ink-soft);margin-bottom:4px;}
+.field input,.field select,.field textarea{width:100%;padding:8px 10px;border:1px solid var(--line);font-size:13.5px;background:#fff;}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);}
+.btn-primary{background:var(--accent);color:#fff;border:none;padding:9px 18px;font-size:13.5px;}
+.btn-primary:hover{background:#17396f;}
+.btn-ghost{background:#fff;color:var(--ink);border:1px solid var(--line);padding:7px 14px;font-size:13px;}
+.btn-ghost:hover{background:#f4f2ec;}
+.btn-gold{background:var(--gold);color:#fff;border:none;padding:9px 18px;font-size:13.5px;}
+.btn-gold:hover{background:#6f5510;}
+.btn-sm{padding:5px 11px;font-size:12px;}
+.login-hint{margin-top:18px;padding:10px 12px;background:#f7f5ee;border:1px solid var(--line-soft);font-size:11.5px;color:var(--ink-soft);line-height:1.75;}
+.login-hint b{color:var(--ink);}
+.err{color:var(--red);font-size:12.5px;margin-top:8px;}
+
+.topbar{background:#fff;border-bottom:1px solid var(--line);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:52px;position:sticky;top:0;z-index:40;}
+.topbar .brand{font-size:14px;font-weight:600;}
+.topbar .brand span{color:var(--ink-soft);font-weight:400;font-size:12px;margin-left:8px;}
+.topbar .user{display:flex;align-items:center;gap:14px;font-size:12.5px;color:var(--ink-soft);}
+.topbar .user b{color:var(--ink);font-weight:600;}
+.badge-role{background:var(--accent-soft);color:var(--accent);padding:2px 8px;font-size:11px;border:1px solid var(--accent-line);}
+.badge-role.admin{background:var(--gold-soft);color:var(--gold);border-color:var(--gold-line);}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 20px 60px;}
+.wrap.wide{max-width:1320px;}
+
+.crumbs{font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;}
+.crumbs a{color:var(--accent);cursor:pointer;}
+.crumbs a:hover{text-decoration:underline;}
+.page-title{font-size:19px;margin:0 0 4px;}
+.page-sub{font-size:12.5px;color:var(--ink-soft);margin:0 0 20px;}
+
+.panel{background:#fff;border:1px solid var(--line);margin-bottom:18px;}
+.panel-head{padding:12px 16px;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.panel-head h3{margin:0;font-size:14px;}
+.panel-head .note{font-size:11.5px;color:var(--ink-soft);}
+.panel-body{padding:16px;}
+.panel-body.flush{padding:0;}
+
+table.list{width:100%;border-collapse:collapse;font-size:13px;}
+table.list th{background:#f6f4ee;text-align:left;padding:9px 14px;font-size:11.5px;color:var(--ink-soft);font-weight:600;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.03em;}
+table.list td{padding:11px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle;}
+table.list tr:last-child td{border-bottom:none;}
+table.list tr.clickable{cursor:pointer;}
+table.list tr.clickable:hover td{background:#f8f7f2;}
+.muted{color:var(--ink-soft);}
+.tiny{font-size:11.5px;}
+
+.status{display:inline-block;padding:2px 9px;font-size:11.5px;border:1px solid;white-space:nowrap;}
+.status.draft{background:var(--gold-soft);color:var(--gold);border-color:var(--gold-line);}
+.status.empty{background:#f2f0ea;color:var(--ink-soft);border-color:var(--line);}
+.status.submitted{background:var(--green-soft);color:var(--green);border-color:var(--green-line);}
+.status.graded{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line);}
+
+.alert{padding:11px 14px;font-size:12.5px;border:1px solid;margin-bottom:16px;line-height:1.65;}
+.alert.info{background:var(--accent-soft);border-color:var(--accent-line);color:#173a75;}
+.alert.warn{background:var(--gold-soft);border-color:var(--gold-line);color:#6b5210;}
+.alert.ok{background:var(--green-soft);border-color:var(--green-line);color:var(--green);}
+.alert.bad{background:var(--red-soft);border-color:var(--red-line);color:var(--red);}
+.alert.demo{background:#f4f1e8;border-color:var(--line);color:var(--ink-soft);}
+
+.actionbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+.actionbar .spacer{flex:1;}
+
+.admin-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap;}
+.admin-tab{background:none;border:none;padding:9px 16px;font-size:13px;color:var(--ink-soft);border-bottom:2px solid transparent;margin-bottom:-1px;}
+.admin-tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+
+.doc-toolbar{position:sticky;top:52px;z-index:30;background:#f4f2ea;border:1px solid var(--line);margin-bottom:16px;}
+.pal-tabs{display:flex;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.pal-tab{font-size:11.5px;padding:6px 10px;border:none;border-right:1px solid var(--line);background:#e9e6dc;color:var(--ink-soft);}
+.pal-tab.active{background:#fff;color:var(--ink);font-weight:600;}
+.pal-body{max-height:100px;overflow-y:auto;padding:7px 8px;background:#faf9f4;}
+.pal-grid{display:none;flex-wrap:wrap;gap:4px;}
+.pal-grid.active{display:flex;}
+.pal-grid button{font-family:var(--math);font-size:15px;min-width:34px;height:30px;padding:0 6px;border:1px solid var(--line);background:#fff;color:var(--ink);line-height:1;}
+.pal-grid button:hover{background:var(--accent-soft);border-color:var(--accent);}
+.pal-note{font-size:11px;color:var(--ink-soft);padding:5px 9px;background:#efece2;border-top:1px solid var(--line);}
+
+.sheet{background:var(--paper);border:1px solid var(--line);padding:34px 40px 44px;font-family:var(--doc);}
+.sheet .dtitle{text-align:center;font-family:var(--ui);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 5px;}
+.sheet .dhead{text-align:center;font-size:20px;font-weight:700;margin:0 0 3px;}
+.sheet .dsub{text-align:center;font-size:13.5px;font-style:italic;color:var(--ink-soft);margin:0 0 22px;}
+
+table.info{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:13.5px;}
+table.info td{border:1px solid var(--line);padding:6px 10px;vertical-align:top;}
+table.info .lb{color:var(--ink-soft);width:172px;font-family:var(--ui);font-size:12px;}
+table.info input{width:100%;border:none;background:transparent;border-bottom:1px dotted var(--line);font-family:var(--doc);font-size:13.5px;padding:3px 0;}
+table.info input:focus{outline:none;border-bottom:1px solid var(--accent);}
+.gv-cell{background:var(--red-soft);width:236px;}
+.gv-label{font-family:var(--ui);font-size:10.5px;color:var(--red);font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:5px;}
+.gv-area{min-height:104px;border:1px solid #e5cfcb;background:#fff;padding:6px 8px;font-family:var(--doc);font-size:13px;line-height:1.6;}
+.gv-area:focus{outline:none;border-color:var(--red);}
+.name-warn{font-family:var(--ui);font-size:10.5px;color:var(--red);margin-top:3px;display:block;}
+
+.sec{margin-bottom:30px;}
+.sec-title{font-size:15.5px;font-weight:700;border-bottom:1.5px solid var(--ink);padding-bottom:4px;margin:0 0 13px;}
+.sub-title{font-size:14px;font-weight:700;margin:22px 0 9px;}
+.subsub{font-size:13px;font-weight:700;font-style:italic;color:var(--ink-soft);margin:19px 0 8px;}
+
+.rich{width:100%;border:1px solid var(--line-soft);background:#fffefb;font-family:var(--doc);font-size:13.5px;line-height:2;padding:10px 12px;color:var(--ink);}
+.rich:focus{outline:none;border-color:var(--accent);background:#fff;}
+.rich.task{min-height:120px;}
+.rich.work{min-height:110px;}
+.work-label{font-family:var(--ui);font-size:11.5px;color:var(--ink-soft);font-style:italic;margin:0 0 5px;}
+.inline-mf{display:inline-block;vertical-align:-4px;min-width:24px;border:1px solid var(--line);background:#fff;padding:1px 6px;margin:0 2px;}
+
+.mat-tabs{display:flex;gap:6px;margin-bottom:14px;}
+.mat-tab{font-family:var(--ui);font-size:12.5px;padding:7px 15px;border:1px solid var(--line);background:#f2f0e8;color:var(--ink-soft);border-bottom:none;}
+.mat-tab.active{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--ink-soft);}
+.mat-panel{display:none;border-top:1px solid var(--ink-soft);padding-top:16px;}
+.mat-panel.active{display:block;}
+
+.instr{font-family:var(--ui);font-size:12px;color:var(--ink-soft);line-height:1.9;margin-bottom:12px;}
+.instr input{width:66px;border:none;border-bottom:1px dotted var(--line);background:transparent;font-family:var(--doc);font-size:12.5px;padding:2px 4px;text-align:center;color:var(--ink);}
+.instr input:focus{outline:none;border-bottom:1px solid var(--accent);}
+
+.tscroll{overflow-x:auto;margin-bottom:8px;}
+table.data{width:100%;min-width:760px;border-collapse:collapse;font-size:12px;}
+table.data th,table.data td{border:1px solid var(--line);padding:5px 3px;text-align:center;}
+table.data th{background:#efece2;font-family:var(--ui);font-weight:600;font-size:10.5px;}
+table.data th.q{background:#e5e1d2;}
+table.data .rl{background:#f5f3ea;font-family:var(--ui);font-weight:600;width:58px;font-size:11px;}
+table.data input{width:100%;min-width:44px;border:none;background:transparent;text-align:center;font-family:var(--doc);font-size:12.5px;padding:3px 0;}
+table.data input:focus{outline:none;background:var(--accent-soft);}
+table.data td.dc{background:#fbf6ee;}
+table.data tr.mean td{background:var(--accent-soft);}
+table.data tr.mean .rl{background:#d5deef;}
+
+.cpbox{border:1px solid var(--gold-line);background:var(--gold-soft);padding:11px 14px;margin:10px 0 22px;}
+.cptitle{font-family:var(--ui);font-size:10.5px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;margin-bottom:9px;}
+.cpgrid{display:flex;flex-wrap:wrap;gap:8px 16px;}
+.cpitem{display:flex;align-items:center;gap:6px;flex:1 1 240px;}
+.cpitem label{font-family:var(--math);font-size:13.5px;min-width:46px;flex:0 0 auto;}
+.cpf{flex:1 1 auto;min-height:29px;border:1px solid var(--gold-line);background:#fff;padding:4px 8px;font-size:14px;}
+.cpf:focus-within{border-color:var(--gold);}
+.cpu{width:80px;flex:0 0 auto;border:1px dashed var(--gold-line);background:#fff;font-family:var(--math);font-size:12px;padding:5px 6px;color:var(--ink-soft);text-align:center;}
+.cpu:focus{outline:none;border-color:var(--gold);border-style:solid;color:var(--ink);}
+
+/* Ô đối chiếu — chỉ hiện khi GV chấm */
+.calcbox{flex:0 0 auto;display:flex;align-items:center;gap:5px;background:var(--accent-soft);border:1px solid var(--accent-line);padding:4px 9px;font-family:var(--math);font-size:12.5px;color:#173a75;white-space:nowrap;}
+.calcbox .tagc{font-family:var(--ui);font-size:9.5px;font-weight:700;letter-spacing:.04em;color:var(--accent);text-transform:uppercase;}
+.cpgrid.grading .cpitem{flex:1 1 100%;}
+
+.resbox{border:1.5px solid var(--ink);background:#fffdf5;padding:14px 16px;margin-top:12px;}
+.resline{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+.resline:last-child{margin-bottom:0;}
+.resline .rt{font-family:var(--math);font-size:14px;font-weight:700;min-width:124px;}
+.resline .cpf{flex:1 1 190px;min-height:31px;border-color:var(--line);}
+.resline .cpu{border-color:var(--line);width:94px;}
+
+.hint{font-family:var(--ui);font-size:11.5px;color:var(--ink-soft);font-style:italic;margin:4px 0 13px;}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-soft);margin-bottom:14px;}
+.legend span{display:flex;align-items:center;gap:5px;}
+.legend i{width:12px;height:12px;display:inline-block;border:1px solid;}
+
+/* ---- Real-time presence ---- */
+.rt-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);padding:9px 13px;margin-bottom:14px;}
+.rt-bar .rt-label{font-size:11.5px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;}
+.rt-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:rtpulse 1.4s infinite;}
+@keyframes rtpulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+.rt-chips{display:flex;gap:7px;flex-wrap:wrap;}
+.rt-chip{display:flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent-line);padding:3px 10px;font-size:11.5px;color:#173a75;}
+.rt-chip.me{background:#fff;border-style:dashed;color:var(--ink-soft);}
+.rt-pdot{width:7px;height:7px;border-radius:50%;}
+input.sync-flash,[contenteditable].sync-flash,.mf.sync-flash{background:var(--green-soft)!important;transition:background .6s;}
+
+#fabInsert{position:fixed;right:18px;bottom:18px;z-index:35;background:var(--accent);color:#fff;border:none;padding:9px 15px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.22);}
+#fabInsert:hover{background:#17396f;}
+
+/* Thanh chấm điểm cố định */
+.gradebar{position:sticky;bottom:0;z-index:36;background:#fff;border:1px solid var(--line);border-top:2px solid var(--accent);padding:12px 16px;margin-top:18px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;box-shadow:0 -2px 10px rgba(0,0,0,.07);}
+.gradebar .gfield{flex:0 0 auto;}
+.gradebar .gfield label{display:block;font-size:11px;color:var(--ink-soft);margin-bottom:4px;}
+.gradebar .score-in{width:110px;padding:8px 10px;border:1px solid var(--line);font-size:15px;text-align:center;font-weight:600;}
+.gradebar .note-in{flex:1 1 300px;padding:8px 10px;border:1px solid var(--line);font-size:13px;min-height:38px;font-family:var(--ui);}
+.gradebar .spacer{flex:1;}
+
+.modal-bg{position:fixed;inset:0;background:rgba(20,25,38,.42);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;}
+.modal{background:#fff;border:1px solid var(--line);width:100%;max-width:620px;box-shadow:0 6px 24px rgba(0,0,0,.2);}
+.modal-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:center;}
+.modal-head h3{margin:0;font-size:14.5px;}
+.modal-head button{background:none;border:none;font-size:20px;color:var(--ink-soft);line-height:1;}
+.modal-body{padding:18px;}
+.modal-foot{padding:12px 18px;border-top:1px solid var(--line-soft);display:flex;justify-content:flex-end;gap:9px;}
+.kv{display:flex;gap:10px;font-size:13px;padding:7px 0;border-bottom:1px solid var(--line-soft);}
+.kv .k{color:var(--ink-soft);min-width:170px;}
+.kv:last-child{border-bottom:none;}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+.form-row .field{flex:1 1 180px;margin-bottom:0;}
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div class="login-card">
+    <h1>Hệ thống Báo cáo Thí nghiệm Vật lý</h1>
+    <p class="sub">Bộ môn Vật lý — Khoa Giáo dục Đại cương — EIU</p>
+    <div class="field"><label>Tài khoản</label><input id="liUser" placeholder="MSSV hoặc tài khoản GV"></div>
+    <div class="field"><label>Mật khẩu</label><input id="liPass" type="password" placeholder="••••••"></div>
+    <button class="btn-primary" style="width:100%;" onclick="doLogin()">Đăng nhập</button>
+    <div id="liErr" class="err hidden"></div>
+    <div class="login-hint">
+      <b>Tài khoản demo</b><br>
+      SV <b>2211001</b> / <b>123</b> — Nhóm 01<br>
+      SV <b>2211002</b> / <b>123</b> — Nhóm 01 (cùng nhóm với 2211001)<br>
+      GV <b>gv.tanha</b> / <b>123</b><br><br>
+      <b>Test cùng sửa 1 báo cáo (real-time):</b> mở trang này ở 2 tab khác nhau, đăng nhập <b>2211001</b> ở tab 1 và <b>2211002</b> ở tab 2, cùng vào Bài 1 — mọi thay đổi sẽ đồng bộ trực tiếp giữa 2 tab.
+    </div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:14px;">
+      <div class="brand">Báo cáo Thí nghiệm Vật lý <span>EIU — Bộ môn Vật lý</span></div>
+      <button class="btn-ghost btn-sm" id="tbHome" onclick="goHome()">🏠 Trang chủ</button>
+    </div>
+    <div class="user">
+      <span id="tbUser"></span><span id="tbRole" class="badge-role"></span>
+      <button class="btn-ghost btn-sm" onclick="doLogout()">Đăng xuất</button>
+    </div>
+  </div>
+  <div class="wrap" id="mainView"></div>
+</div>
+
+<button id="fabInsert" class="hidden" onclick="insertInlineFormula()">+ Chèn ô công thức tại con trỏ</button>
+<div id="modalHost"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathquill/0.10.1/mathquill.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* ===================================================================
+   DỮ LIỆU DEMO (in-memory). Bản thật: Google Sheets qua Apps Script.
+   =================================================================== */
+var DB={
+  courses:[
+    {code:'PHYS100',name:'Thí nghiệm Vật lý Đại cương'},
+    {code:'PHYS101',name:'Thí nghiệm Vật lý I'},
+    {code:'PHYS102',name:'Thí nghiệm Vật lý II'},
+    {code:'PHYS103',name:'Thí nghiệm Vật lý III'}
+  ],
+  labs:{
+    PHYS101:[
+      {no:1,title:'Đo các hằng số cơ bản: chiều dài, khối lượng',hasTemplate:true},
+      {no:2,title:'Đo gia tốc trọng trường bằng con lắc thuận nghịch',hasTemplate:false},
+      {no:3,title:'Đo moment quán tính / Định luật Steiner',hasTemplate:false},
+      {no:4,title:'Định luật va chạm trên đệm không khí',hasTemplate:false},
+      {no:5,title:'Đo độ nhớt với nhớt kế bi rơi',hasTemplate:false}
+    ],
+    PHYS100:emptyLabs(),PHYS102:emptyLabs(),PHYS103:emptyLabs()
+  },
+  classes:[
+    {id:'C1',name:'PHYS101.1',course:'PHYS101',schedule:'Thứ 3, tiết 7–9'},
+    {id:'C2',name:'PHYS101.2',course:'PHYS101',schedule:'Thứ 5, tiết 1–3'}
+  ],
+  groups:[
+    {id:'G01',classId:'C1',course:'PHYS101',name:'Nhóm 01',session:'Thứ 3, tiết 7–9'},
+    {id:'G02',classId:'C1',course:'PHYS101',name:'Nhóm 02',session:'Thứ 3, tiết 7–9'},
+    {id:'G03',classId:'C2',course:'PHYS101',name:'Nhóm 01',session:'Thứ 5, tiết 1–3'}
+  ],
+  users:[
+    {id:'2211001',pass:'123',name:'Nguyễn Ngọc Thanh Hương',email:'huong.nguyen@student.eiu.edu.vn',role:'student',groupId:'G01'},
+    {id:'2211002',pass:'123',name:'Phạm Quốc Thống',email:'thong.pham@student.eiu.edu.vn',role:'student',groupId:'G01'},
+    {id:'2211003',pass:'123',name:'Trần Vĩ Khang',email:'khang.tran@student.eiu.edu.vn',role:'student',groupId:'G01'},
+    {id:'2211004',pass:'123',name:'Nguyễn Anh Kiệt',email:'kiet.nguyen@student.eiu.edu.vn',role:'student',groupId:'G02'},
+    {id:'2211005',pass:'123',name:'Lê Thị Mỹ Duyên',email:'duyen.le@student.eiu.edu.vn',role:'student',groupId:'G02'},
+    {id:'2211006',pass:'123',name:'Võ Thành Long',email:'long.vo@student.eiu.edu.vn',role:'student',groupId:null},
+    {id:'gv.tanha',pass:'123',name:'GV. Tấn Hà',role:'admin',groupId:null}
+  ],
+  reports:[
+    {groupId:'G01',course:'PHYS101',lab:1,status:'draft',data:null,lastEditBy:'2211002',lastEditAt:'2026-08-12T14:32:00',submittedAt:null,grade:null},
+    {groupId:'G02',course:'PHYS101',lab:1,status:'submitted',data:sampleData(),lastEditBy:'2211004',lastEditAt:'2026-08-10T09:15:00',submittedAt:'2026-08-10T09:20:00',grade:null}
+  ]
+};
+function emptyLabs(){var a=[];for(var i=1;i<=5;i++)a.push({no:i,title:'(chưa cấu hình)',hasTemplate:false});return a;}
+function sampleData(){
+  return {fields:{
+    'info-class':'PHYS 101','info-group':'02','info-session':'Thứ 3, tiết 7–9','info-leader':'Nguyễn Anh Kiệt',
+    'info-name1':'Nguyễn Anh Kiệt','info-name2':'Lê Thị Mỹ Duyên','info-name3':'','info-name4':'','info-name5':'',
+    'nhom-accL':'0.05','nhom-accM':'0.01',
+    'nhom-a1':'10.05','nhom-a2':'10.00','nhom-a3':'10.10','nhom-atb':'10.05',
+    'nhom-da1':'0.00','nhom-da2':'0.05','nhom-da3':'0.05','nhom-datb':'0.03333',
+    'nhom-b1':'10.00','nhom-b2':'10.05','nhom-b3':'10.10','nhom-btb':'10.05',
+    'nhom-db1':'0.05','nhom-db2':'0.00','nhom-db3':'0.05','nhom-dbtb':'0.03333',
+    'nhom-c1':'9.65','nhom-c2':'9.60','nhom-c3':'9.70','nhom-ctb':'9.65',
+    'nhom-dc1':'0.00','nhom-dc2':'0.05','nhom-dc3':'0.05','nhom-dctb':'0.03333',
+    'nhom-m1':'2.561','nhom-m2':'2.550','nhom-m3':'2.570','nhom-mtb':'2.56033',
+    'nhom-dm1':'0.00067','nhom-dm2':'0.01033','nhom-dm3':'0.00967','nhom-dmtb':'0.00689',
+    'dong-accL':'0.01','dong-accM':'0.01',
+    'dong-a1':'10.04','dong-a2':'10.03','dong-a3':'10.03','dong-atb':'10.03333',
+    'dong-da1':'0.00667','dong-da2':'0.00333','dong-da3':'0.00333','dong-datb':'0.00444',
+    'dong-b1':'10.03','dong-b2':'10.04','dong-b3':'10.04','dong-btb':'10.03667',
+    'dong-db1':'0.00667','dong-db2':'0.00333','dong-db3':'0.00333','dong-dbtb':'0.00444',
+    'dong-c1':'10.47','dong-c2':'10.48','dong-c3':'10.48','dong-ctb':'10.47667',
+    'dong-dc1':'0.00667','dong-dc2':'0.00333','dong-dc3':'0.00333','dong-dctb':'0.00444',
+    'dong-m1':'8.80','dong-m2':'8.75','dong-m3':'8.75','dong-mtb':'8.76667',
+    'dong-dm1':'0.03333','dong-dm2':'0.01667','dong-dm3':'0.01667','dong-dmtb':'0.02222'
+  },math:{
+    'nhom-mean-V':'974.674','nhom-mean-rho':'2626.86',
+    'nhom-dmean-a':'0.03333','nhom-dmean-b':'0.03333','nhom-dmean-c':'0.03333','nhom-dmean-m':'0.00689',
+    'nhom-dfull-a':'0.08333','nhom-dfull-b':'0.08333','nhom-dfull-c':'0.08333','nhom-dfull-m':'0.01689',
+    'nhom-dV':'24.58','nhom-drho':'83.57',
+    'nhom-res-V':'974.67\\pm24.58','nhom-res-rho':'2626.86\\pm83.57',
+    'dong-mean-V':'1055.01','dong-mean-rho':'8309.53',
+    'dong-dmean-a':'0.00444','dong-dmean-b':'0.00444','dong-dmean-c':'0.00444','dong-dmean-m':'0.02222',
+    'dong-dfull-a':'0.01444','dong-dfull-b':'0.01444','dong-dfull-c':'0.01444','dong-dfull-m':'0.03222',
+    'dong-dV':'4.49','dong-drho':'65.92',
+    'dong-res-V':'1055.01\\pm4.49','dong-res-rho':'8309.53\\pm65.92'
+  },html:{
+    'sec1':'Nhiệm vụ đo: đo các hằng số cơ bản: chiều dài, khối lượng.<br>Phương pháp đo: dùng thước kẹp (CCX 0.05 mm), thước panme (CCX 0.01 mm) và cân kỹ thuật (CCX 0.01 g).',
+    'nhom-w-mean':'','nhom-w-err':'','nhom-w-Vrho':'','dong-w-mean':'','dong-w-err':'','dong-w-Vrho':''
+  }};
+}
+
+var S={user:null,course:null,lab:null,adminTab:'submissions',gradeCtx:null,classTab:'C1'};
+
+/* =====================================================================
+   ĐIỂM RÁP NỐI MODULE BÀI THÍ NGHIỆM
+   ---------------------------------------------------------------------
+   Mỗi bài lab (Bài 1, Bài 2... của mỗi môn) là 1 "module" độc lập, đăng ký
+   vào registry này bằng registerLabModule(course, labNo, module).
+   Phần lõi hệ thống (đăng nhập, nhóm, real-time, nộp bài, chấm điểm,
+   tổng hợp điểm) KHÔNG cần biết trước cấu trúc từng bài — chỉ gọi qua
+   3 điểm chuẩn dưới đây. Thêm bài mới = viết 1 module mới theo đúng
+   khuôn này, không phải sửa code lõi.
+
+   module = {
+     title: string                         // tên hiển thị
+     buildDoc: function(mode) -> htmlString // mode: 'edit' | 'view' | 'grade'
+                                             // trả về HTML của toàn bộ báo cáo,
+                                             // mọi ô nhập PHẢI có data-f="..." (input/HTML)
+                                             // hoặc data-mf="..." (công thức MathQuill),
+                                             // key phải là duy nhất trong phạm vi 1 báo cáo.
+     compute: function(fields) -> {key: 'giá trị hiển thị', ...}
+                                             // fields = toàn bộ data-f dạng input hiện có.
+                                             // Trả về giá trị hệ thống tự tính cho mỗi ô chốt,
+                                             // key trùng với id dùng trong data-calc="key"
+                                             // được chèn cạnh ô chốt tương ứng trong buildDoc.
+   }
+   ===================================================================== */
+var LAB_MODULES={};
+function registerLabModule(course,labNo,module){ LAB_MODULES[course+'-'+labNo]=module; }
+function getLabModule(course,labNo){ return LAB_MODULES[course+'-'+labNo]; }
+
+function serverNow(){return new Date();}
+function fmtDT(v){if(!v)return '—';var d=(v instanceof Date)?v:new Date(v);var p=function(n){return n<10?'0'+n:''+n;};
+  return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+function userName(id){var u=DB.users.find(function(x){return x.id===id;});return u?u.name:id;}
+function groupOf(id){return DB.groups.find(function(g){return g.id===id;});}
+function classOf(id){return DB.classes.find(function(c){return c.id===id;});}
+function groupsOfClass(cid){return DB.groups.filter(function(g){return g.classId===cid;});}
+function membersOf(gid){return DB.users.filter(function(u){return u.groupId===gid;});}
+function courseName(c){var x=DB.courses.find(function(y){return y.code===c;});return x?x.name:c;}
+function reportOf(g,c,l){return DB.reports.find(function(r){return r.groupId===g&&r.course===c&&r.lab===l;});}
+function ensureReport(g,c,l){var r=reportOf(g,c,l);if(!r){r={groupId:g,course:c,lab:l,status:'empty',data:null,lastEditBy:null,lastEditAt:null,submittedAt:null,grade:null};DB.reports.push(r);}return r;}
+function statusLabel(s){return {empty:'Chưa làm',draft:'Đang lưu tạm',submitted:'Đã nộp',graded:'Đã chấm'}[s]||s;}
+
+/* -------- Kiểm tra tên thành viên ghi trong báo cáo -------- */
+function normName(s){return (s||'').trim().toLowerCase().replace(/\s+/g,' ');}
+function checkMembers(report){
+  var ms=membersOf(report.groupId);
+  var listed=[];
+  for(var i=1;i<=5;i++){
+    var v=report.data&&report.data.fields?report.data.fields['info-name'+i]:'';
+    if(v&&v.trim()) listed.push(v.trim());
+  }
+  var ln=listed.map(normName);
+  var credited=ms.filter(function(m){return ln.indexOf(normName(m.name))>=0;});
+  var missing=ms.filter(function(m){return ln.indexOf(normName(m.name))<0;});
+  var unknown=listed.filter(function(x){return !ms.some(function(m){return normName(m.name)===normName(x);});});
+  return {listed:listed,credited:credited,missing:missing,unknown:unknown};
+}
+
+/* =================== LOGIN =================== */
+function goHome(){
+  if(!S.user) return;
+  if(S.user.role==='admin'){ goAdmin('submissions'); }
+  else { goLabs(); }
+}
+function doLogin(){
+  var u=document.getElementById('liUser').value.trim(),p=document.getElementById('liPass').value;
+  var f=DB.users.find(function(x){return x.id===u&&x.pass===p;});
+  var e=document.getElementById('liErr');
+  if(!f){e.textContent='Sai tài khoản hoặc mật khẩu.';e.classList.remove('hidden');return;}
+  e.classList.add('hidden');S.user=f;
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('tbUser').innerHTML='<b>'+f.name+'</b> · '+f.id;
+  var rb=document.getElementById('tbRole');
+  rb.textContent=f.role==='admin'?'Giảng viên':(groupOf(f.groupId)?groupOf(f.groupId).name:'Chưa có nhóm');
+  rb.className='badge-role'+(f.role==='admin'?' admin':'');
+  if(f.role==='admin')goAdmin();else goLabs();
+}
+document.getElementById('liPass').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
+function doLogout(){
+  closeReportChannel();
+  S={user:null,course:null,lab:null,adminTab:'submissions',gradeCtx:null,classTab:'C1'};
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('fabInsert').classList.add('hidden');
+  document.getElementById('loginScreen').classList.remove('hidden');
+  document.getElementById('liUser').value='';document.getElementById('liPass').value='';
+}
+function setView(h,wide){
+  var w=document.getElementById('mainView');
+  w.className='wrap'+(wide?' wide':'');
+  w.innerHTML=h;window.scrollTo(0,0);
+}
+function showFab(on){document.getElementById('fabInsert').classList.toggle('hidden',!on);}
+
+/* =================== SINH VIÊN: DANH SÁCH BÀI =================== */
+function goLabs(){
+  closeReportChannel();
+  showFab(false);
+  var g=groupOf(S.user.groupId);
+  if(!g){setView('<div class="alert warn">Tài khoản chưa được xếp vào nhóm nào. Liên hệ giảng viên để được thêm vào nhóm.</div>');return;}
+  var code=g.course;S.course=code;S.lab=null;
+  var labs=DB.labs[code]||[];
+  var allSub=labs.every(function(l){var r=reportOf(g.id,code,l.no);return r&&(r.status==='submitted'||r.status==='graded');});
+  var ms=membersOf(g.id);
+
+  var h='<h1 class="page-title">'+courseName(code)+' <span class="muted" style="font-size:14px;font-weight:400;">('+code+')</span></h1>';
+  h+='<p class="page-sub">'+g.name+' · '+g.session+' · Thành viên: '+ms.map(function(m){return m.name;}).join(', ')+'</p>';
+
+  if(allSub){
+    h+='<div class="alert ok"><b>Đã nộp bài cuối kỳ.</b> Toàn bộ 5 báo cáo đã khóa, không chỉnh sửa được. Liên hệ giảng viên nếu cần mở lại.</div>';
+  }else{
+    h+='<div class="alert info">Nhiều thành viên có thể cùng mở 1 báo cáo — thay đổi đồng bộ trực tiếp cho nhau, không ai bị mất bài của người khác. Bấm <b>Lưu tạm</b> để chốt một bản chính thức. Cuối kỳ, khi giảng viên yêu cầu, bấm <b>Nộp báo cáo cuối kỳ</b> để nộp cả 5 bài cùng lúc — sau đó không sửa được nữa.</div>';
+    h+='<div class="alert warn"><b>Lưu ý về điểm:</b> tên thành viên phải được ghi vào ô "Họ tên" trong từng báo cáo. Thành viên không có tên trong báo cáo nào sẽ <b>không được tính điểm</b> bài đó.</div>';
+  }
+
+  h+='<div class="panel"><div class="panel-body flush"><table class="list"><thead><tr>'
+   +'<th style="width:50px;">Bài</th><th>Tên bài thí nghiệm</th><th style="width:126px;">Tình trạng</th>'
+   +'<th style="width:190px;">Tên trong báo cáo</th><th style="width:145px;">Sửa lần cuối</th><th style="width:160px;">Người sửa cuối</th>'
+   +'</tr></thead><tbody>';
+  labs.forEach(function(l){
+    var r=ensureReport(g.id,code,l.no),can=!!getLabModule(code,l.no),mc=checkMembers(r);
+    h+='<tr'+(can?' class="clickable" onclick="goReport('+l.no+')"':'')+'>';
+    h+='<td><b>'+l.no+'</b></td>';
+    h+='<td>'+l.title+(can?'':' <span class="tiny muted">— chưa có template</span>')+'</td>';
+    h+='<td><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></td>';
+    h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">chưa ghi tên</span>'
+      :(mc.missing.length>0?'<span style="color:#a02c26;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'
+      :'<span style="color:#2c6b3f;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'))+'</td>';
+    h+='<td class="tiny muted">'+fmtDT(r.lastEditAt)+'</td>';
+    h+='<td class="tiny muted">'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+
+  if(!allSub){
+    h+='<div class="actionbar"><div class="spacer"></div><button class="btn-gold" onclick="confirmSubmitAll()">Nộp báo cáo cuối kỳ (5 bài)</button></div>';
+    h+='<p class="hint" style="text-align:right;">Thời gian nộp ghi theo giờ máy chủ, không lấy theo giờ máy sinh viên.</p>';
+  }
+  setView(h);
+}
+
+function confirmSubmitAll(){
+  var g=groupOf(S.user.groupId),labs=DB.labs[g.course]||[],ms=membersOf(g.id);
+  var notDone=labs.filter(function(l){var r=reportOf(g.id,g.course,l.no);return !r||r.status==='empty';});
+  var noName=[];
+  labs.forEach(function(l){
+    var r=ensureReport(g.id,g.course,l.no),mc=checkMembers(r);
+    if(mc.missing.length>0) noName.push({lab:l.no,miss:mc.missing.map(function(m){return m.name;})});
+  });
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:560px;">';
+  h+='<div class="modal-head"><h3>Xác nhận nộp báo cáo cuối kỳ</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<p style="margin-top:0;font-size:13px;line-height:1.7;">Cả 5 bài của <b>'+g.name+'</b> sẽ được nộp cùng lúc và <b>khóa lại</b>. Thời gian nộp ghi theo giờ máy chủ.</p>';
+  if(notDone.length>0) h+='<div class="alert warn"><b>Còn '+notDone.length+' bài chưa làm:</b> '+notDone.map(function(l){return 'Bài '+l.no;}).join(', ')+'.</div>';
+  if(noName.length>0){
+    h+='<div class="alert bad"><b>Thiếu tên thành viên — sẽ không được tính điểm:</b><br>';
+    noName.forEach(function(x){h+='Bài '+x.lab+': '+x.miss.join(', ')+'<br>';});
+    h+='</div>';
+  }
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-gold" onclick="doSubmitAll()">Xác nhận nộp</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function doSubmitAll(){
+  var g=groupOf(S.user.groupId),now=serverNow();
+  (DB.labs[g.course]||[]).forEach(function(l){
+    var r=ensureReport(g.id,g.course,l.no);r.status='submitted';r.submittedAt=now.toISOString();
+  });
+  closeModal();goLabs();
+}
+function closeModal(){document.getElementById('modalHost').innerHTML='';}
+
+/* =================== FORM BÁO CÁO =================== */
+function goReport(labNo){
+  closeReportChannel();
+  var g=groupOf(S.user.groupId);S.lab=labNo;
+  var mod=getLabModule(g.course,labNo);
+  if(!mod){ setView('<div class="alert warn">Bài này chưa có mẫu báo cáo (module) được cấu hình.</div>'); return; }
+  var r=ensureReport(g.id,g.course,labNo);
+  var locked=(r.status==='submitted'||r.status==='graded');
+  var mc=checkMembers(r);
+
+  var h='<div class="crumbs"><a onclick="goLabs()">Danh sách bài</a> › Bài '+labNo+'</div>';
+  h+='<div class="actionbar"><div>';
+  h+='<div style="font-size:16px;font-weight:600;">Bài '+labNo+' — '+mod.title+'</div>';
+  h+='<div class="tiny muted" style="margin-top:3px;">'+g.name+' · Sửa lần cuối: '+fmtDT(r.lastEditAt)+(r.lastEditBy?' bởi '+userName(r.lastEditBy):'')+'</div>';
+  h+='</div><div class="spacer"></div>';
+  if(locked){h+='<span class="status submitted">Đã nộp lúc '+fmtDT(r.submittedAt)+'</span>';}
+  else{h+='<span id="saveState" class="tiny muted"></span><button class="btn-primary" onclick="saveDraft()">Lưu tạm</button>';}
+  h+='</div>';
+
+  if(locked) h+='<div class="alert ok">Báo cáo đã nộp — chỉ xem, không sửa được.</div>';
+  if(!locked&&mc.missing.length>0)
+    h+='<div class="alert bad"><b>Chưa ghi tên:</b> '+mc.missing.map(function(m){return m.name;}).join(', ')+'. Thành viên không có tên trong báo cáo sẽ không được tính điểm bài này.</div>';
+
+  if(!locked){
+    h+='<div class="rt-bar"><span class="rt-label"><span class="rt-dot"></span>Đồng bộ trực tiếp — mọi thay đổi hiện ngay cho người khác, không cần chờ Lưu tạm</span>';
+    h+='<div class="rt-chips" id="rtChips"></div></div>';
+  }
+
+  h+='<div class="legend"><span><i style="background:#fffefb;border-color:#e8e5db;"></i> Vùng trình bày tự do</span>';
+  h+='<span><i style="background:#fdf6e0;border-color:#dcc887;"></i> Ô chốt — kết quả bắt buộc</span></div>';
+  h+=buildPalette();
+  h+='<div id="docRoot">'+mod.buildDoc(locked?'view':'edit')+'</div>';
+  setView(h);
+  initPalette();
+  REALTIME_ON=!locked;
+  initDoc(locked,false);
+  if(r.data)loadDocData(r.data);
+  showFab(!locked);
+  if(!locked) openReportChannel(g.id,g.course,labNo);
+}
+
+/* -------- Bảng ký hiệu -------- */
+var PALETTE=[
+ {n:'Ký hiệu',i:[['\\pm ','±'],['\\mp ','∓'],['\\times ','×'],['\\div ','÷'],['\\cdot ','·'],['\\ast ','∗'],['\\star ','⋆'],
+  ['\\infty ','∞'],['=','='],['\\neq ','≠'],['\\equiv ','≡'],['\\approx ','≈'],['\\sim ','∼'],['\\simeq ','≃'],['\\cong ','≅'],
+  ['\\propto ','∝'],['<','<'],['>','>'],['\\le ','≤'],['\\ge ','≥'],['\\ll ','≪'],['\\gg ','≫'],['\\prec ','≺'],['\\succ ','≻'],
+  ['!','!'],['\\%','%'],['\\degree ','°'],['\\partial ','∂'],['\\nabla ','∇'],['\\Delta ','Δ'],['\\emptyset ','∅'],
+  ['\\in ','∈'],['\\notin ','∉'],['\\ni ','∋'],['\\subset ','⊂'],['\\supset ','⊃'],['\\subseteq ','⊆'],['\\cup ','∪'],['\\cap ','∩'],
+  ['\\forall ','∀'],['\\exists ','∃'],['\\neg ','¬'],['\\wedge ','∧'],['\\vee ','∨'],['\\oplus ','⊕'],['\\otimes ','⊗'],
+  ['\\parallel ','∥'],['\\perp ','⊥'],['\\angle ','∠'],['^{\\circ}C','℃'],['^{\\circ}F','℉'],['\\hbar ','ℏ'],['\\ell ','ℓ']]},
+ {n:'Phân số',i:[['\\frac{}{}','a/b'],['\\frac{1}{}','1/x'],['\\frac{\\Delta }{}','Δ/x'],['\\frac{\\partial }{\\partial }','∂/∂'],
+  ['\\frac{d}{d}','d/d'],['/','⁄'],['\\binom{}{}','(ⁿₖ)']]},
+ {n:'Chỉ số/Mũ',i:[['CMD:^','xⁿ'],['CMD:_','xₙ'],['^{2}','x²'],['^{3}','x³'],['^{n}','xⁿ'],
+  ['^{-1}','x⁻¹'],['^{-2}','x⁻²'],['^{-3}','x⁻³'],['_{1}','x₁'],['_{2}','x₂'],['_{3}','x₃'],['_{i}','xᵢ'],['_{j}','xⱼ'],['_{n}','xₙ'],
+  ['_{0}','x₀'],['_{ht}','xₕₜ'],['_{tb}','xₜᵦ'],['_{max}','xₘₐₓ'],['_{min}','xₘᵢₙ'],
+  ['\\times10^{-3}','×10⁻³'],['\\times10^{-6}','×10⁻⁶'],['\\times10^{-9}','×10⁻⁹'],['\\times10^{3}','×10³'],['\\times10^{6}','×10⁶'],
+  ['^{\\prime}','x′'],['^{\\prime\\prime}','x″']]},
+ {n:'Căn thức',i:[['\\sqrt{}','√'],['\\sqrt[3]{}','∛'],['\\sqrt[4]{}','∜'],['\\sqrt[n]{}','ⁿ√'],['\\sqrt{\\frac{}{}}','√(a/b)']]},
+ {n:'Tích phân',i:[['\\int ','∫'],['\\int_{}^{}','∫ᵃᵇ'],['\\int_{0}^{\\infty}','∫₀^∞'],['\\iint ','∬'],['\\iiint ','∭'],
+  ['\\oint ','∮'],['dx','dx'],['dt','dt'],['dV','dV']]},
+ {n:'Toán tử lớn',i:[['\\sum ','∑'],['\\sum_{}^{}','∑ᵃᵇ'],['\\sum_{i=1}^{n}','∑ᵢ₌₁ⁿ'],['\\prod ','∏'],['\\prod_{}^{}','∏ᵃᵇ'],
+  ['\\bigcup ','⋃'],['\\bigcap ','⋂']]},
+ {n:'Ngoặc',i:[['\\left(\\right)','( )'],['\\left[\\right]','[ ]'],['\\left\\{\\right\\}','{ }'],['\\left|\\right|','| |'],
+  ['\\left\\|\\right\\|','‖ ‖'],['\\left\\langle\\right\\rangle','⟨ ⟩'],['\\left(\\frac{}{}\\right)','(a/b)'],
+  ['\\left|\\frac{}{}\\right|','|a/b|'],['\\left[\\frac{}{}\\right]','[a/b]']]},
+ {n:'Hàm số',i:[['\\sin ','sin'],['\\cos ','cos'],['\\tan ','tan'],['\\cot ','cot'],['\\sec ','sec'],['\\csc ','csc'],
+  ['\\arcsin ','sin⁻¹'],['\\arccos ','cos⁻¹'],['\\arctan ','tan⁻¹'],['\\sinh ','sinh'],['\\cosh ','cosh'],['\\tanh ','tanh'],
+  ['\\ln ','ln'],['\\log ','log'],['\\log_{}','logₙ'],['\\exp ','exp'],['e^{}','eˣ']]},
+ {n:'Dấu phụ',i:[['\\overline{}','x̄'],['\\underline{}','x̲'],['\\hat{}','x̂'],['\\vec{}','x⃗'],['\\dot{}','ẋ'],['\\ddot{}','ẍ'],
+  ['\\tilde{}','x̃'],['\\overline{a}','ā'],['\\overline{b}','b̄'],['\\overline{c}','c̄'],['\\overline{m}','m̄'],
+  ['\\overline{V}','V̄'],['\\overline{\\rho }','ρ̄'],['\\overline{T}','T̄'],['\\overline{t}','t̄'],['\\overline{x}','x̄']]},
+ {n:'Giới hạn',i:[['\\lim ','lim'],['\\lim_{}','limₙ'],['\\lim_{n\\to\\infty}','lim ₙ→∞'],['\\to ','→'],
+  ['\\max ','max'],['\\min ','min']]},
+ {n:'Hy Lạp thường',i:[['\\alpha ','α'],['\\beta ','β'],['\\gamma ','γ'],['\\delta ','δ'],['\\epsilon ','ε'],['\\varepsilon ','ϵ'],
+  ['\\zeta ','ζ'],['\\eta ','η'],['\\theta ','θ'],['\\vartheta ','ϑ'],['\\iota ','ι'],['\\kappa ','κ'],['\\lambda ','λ'],['\\mu ','μ'],
+  ['\\nu ','ν'],['\\xi ','ξ'],['\\pi ','π'],['\\rho ','ρ'],['\\sigma ','σ'],['\\tau ','τ'],['\\upsilon ','υ'],['\\phi ','φ'],
+  ['\\varphi ','ϕ'],['\\chi ','χ'],['\\psi ','ψ'],['\\omega ','ω']]},
+ {n:'Hy Lạp hoa',i:[['\\Gamma ','Γ'],['\\Delta ','Δ'],['\\Theta ','Θ'],['\\Lambda ','Λ'],['\\Xi ','Ξ'],['\\Pi ','Π'],
+  ['\\Sigma ','Σ'],['\\Upsilon ','Υ'],['\\Phi ','Φ'],['\\Psi ','Ψ'],['\\Omega ','Ω']]},
+ {n:'Đại lượng',i:[['\\Delta a','Δa'],['\\Delta b','Δb'],['\\Delta c','Δc'],['\\Delta m','Δm'],['\\Delta V','ΔV'],
+  ['\\Delta \\rho ','Δρ'],['\\Delta T','ΔT'],['\\Delta t','Δt'],['\\Delta d','Δd'],['\\Delta K','ΔK'],['\\Delta \\eta ','Δη'],
+  ['\\Delta g','Δg'],['\\Delta \\lambda ','Δλ'],['\\Delta \\phi ','Δφ'],
+  ['\\overline{\\Delta a}','Δā'],['\\overline{\\Delta b}','Δb̄'],['\\overline{\\Delta c}','Δc̄'],['\\overline{\\Delta m}','Δm̄'],
+  ['\\left(\\Delta a\\right)_{ht}','(Δa)ₕₜ'],['\\left(\\Delta m\\right)_{ht}','(Δm)ₕₜ'],
+  ['\\rho ','ρ'],['\\eta ','η'],['\\lambda ','λ'],['\\phi ','φ'],['\\omega ','ω']]},
+ {n:'Đơn vị',i:[['\\ \\left(m\\right)','(m)'],['\\ \\left(mm\\right)','(mm)'],['\\ \\left(cm\\right)','(cm)'],
+  ['\\ \\left(kg\\right)','(kg)'],['\\ \\left(g\\right)','(g)'],['\\ \\left(s\\right)','(s)'],['\\ \\left(N\\right)','(N)'],
+  ['\\ \\left(J\\right)','(J)'],['\\ \\left(K\\right)','(K)'],['\\ \\left(m^{2}\\right)','(m²)'],['\\ \\left(m^{3}\\right)','(m³)'],
+  ['\\ \\left(cm^{3}\\right)','(cm³)'],['\\ \\left(kg/m^{3}\\right)','(kg/m³)'],['\\ \\left(g/cm^{3}\\right)','(g/cm³)'],
+  ['\\ \\left(m/s\\right)','(m/s)'],['\\ \\left(m/s^{2}\\right)','(m/s²)'],['\\ \\left(rad\\right)','(rad)'],
+  ['\\ \\left(N.m\\right)','(N·m)'],['\\ \\left(N.m/rad\\right)','(N·m/rad)'],['\\ \\left(kg.m^{2}\\right)','(kg·m²)'],
+  ['\\ \\left(mPa.s\\right)','(mPa·s)'],['\\ \\left(kg.m/s\\right)','(kg·m/s)']]},
+ {n:'Mũi tên',i:[['\\Rightarrow ','⇒'],['\\rightarrow ','→'],['\\Leftarrow ','⇐'],['\\leftarrow ','←'],['\\Leftrightarrow ','⇔'],
+  ['\\leftrightarrow ','↔'],['\\uparrow ','↑'],['\\downarrow ','↓'],['\\mapsto ','↦'],['\\therefore ','∴'],['\\because ','∵'],
+  ['\\ldots ','…'],['\\cdots ','⋯']]}
+];
+function buildPalette(){
+  return '<div class="doc-toolbar"><div class="pal-tabs" id="palTabs"></div><div class="pal-body" id="palBody"></div>'
+   +'<div class="pal-note">Đặt con trỏ vào ô công thức rồi bấm ký hiệu. Gõ tắt: <b>sqrt</b>→√ · <b>rho</b>→ρ · <b>int</b>→∫ · <b>sum</b>→∑ · <b>^</b>→mũ · <b>/</b>→phân số</div></div>';
+}
+function initPalette(){
+  var t=document.getElementById('palTabs'),b=document.getElementById('palBody');
+  if(!t)return;t.innerHTML='';b.innerHTML='';
+  PALETTE.forEach(function(g,i){
+    var tb=document.createElement('button');tb.type='button';
+    tb.className='pal-tab'+(i===0?' active':'');tb.textContent=g.n;tb.dataset.idx=i;t.appendChild(tb);
+    var gr=document.createElement('div');gr.className='pal-grid'+(i===0?' active':'');gr.dataset.idx=i;
+    g.i.forEach(function(it){var bt=document.createElement('button');bt.type='button';bt.textContent=it[1];bt.dataset.val=it[0];gr.appendChild(bt);});
+    b.appendChild(gr);
+  });
+  t.onclick=function(e){var x=e.target.closest('.pal-tab');if(!x)return;
+    t.querySelectorAll('.pal-tab').forEach(function(y){y.classList.remove('active');});
+    b.querySelectorAll('.pal-grid').forEach(function(y){y.classList.remove('active');});
+    x.classList.add('active');b.querySelector('.pal-grid[data-idx="'+x.dataset.idx+'"]').classList.add('active');b.scrollTop=0;};
+  b.onclick=function(e){var x=e.target.closest('button[data-val]');if(!x||!activeMF)return;
+    var v=x.dataset.val;if(v.indexOf('CMD:')===0)activeMF.cmd(v.slice(4));else activeMF.write(v);activeMF.focus();};
+}
+
+/* =================== TEMPLATE BÀI 1 =================== */
+var QTY=[{k:'a',u:'10⁻³ m'},{k:'b',u:'10⁻³ m'},{k:'c',u:'10⁻³ m'},{k:'m',u:'10⁻³ kg'}];
+var MODE='edit';
+
+function cpItem(id,label,unit){
+  var s='<div class="cpitem"><label>'+label+'</label><div class="cpf mf" data-mf="'+id+'"></div>';
+  s+='<input class="cpu" data-f="'+id+'-u" placeholder="đơn vị" value="'+unit+'">';
+  if(MODE==='grade') s+='<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'">—</span></span>';
+  s+='</div>';
+  return s;
+}
+function workBlock(id,label){
+  return '<p class="work-label">'+label+'</p><div class="rich work" data-f="'+id+'" contenteditable="true"></div>';
+}
+function buildMatPanel(cfg){
+  var id=cfg.id,h='';
+  h+='<div class="instr"><b>Bảng '+cfg.no+'</b> — Độ chính xác của '+cfg.instr+': ';
+  h+='Δa<sub>ht</sub> = Δb<sub>ht</sub> = Δc<sub>ht</sub> = <input data-f="'+id+'-accL" value="'+cfg.accL+'"> (mm); ';
+  h+='(Δm)<sub>ht</sub> = <input data-f="'+id+'-accM" value="'+cfg.accM+'"> (g)</div>';
+  h+='<div class="tscroll"><table class="data"><thead><tr><th class="rl">Lần đo</th>';
+  QTY.forEach(function(q){h+='<th class="q">'+q.k+' ('+q.u+')</th><th>Δ'+q.k+' ('+q.u+')</th>';});
+  h+='</tr></thead><tbody>';
+  [1,2,3].forEach(function(i){
+    h+='<tr><td class="rl">'+i+'</td>';
+    QTY.forEach(function(q){h+='<td><input data-f="'+id+'-'+q.k+i+'"></td><td class="dc"><input data-f="'+id+'-d'+q.k+i+'"></td>';});
+    h+='</tr>';
+  });
+  h+='<tr class="mean"><td class="rl">Trung bình</td>';
+  QTY.forEach(function(q){h+='<td><input data-f="'+id+'-'+q.k+'tb"></td><td class="dc"><input data-f="'+id+'-d'+q.k+'tb"></td>';});
+  h+='</tr></tbody></table></div>';
+
+  h+='<h3 class="sub-title">III.'+cfg.no+' Tính toán và xử lí số liệu</h3>';
+  h+='<div class="subsub">a) Các giá trị trung bình</div>';
+  h+=workBlock(id+'-w-mean','Trình bày cách tính các giá trị trung bình (ā, b̄, c̄, m̄, V̄, ρ̄): viết công thức, thế số, tính kết quả.');
+  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — giá trị trung bình</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
+  h+=cpItem(id+'-mean-V','V̄ =','10⁻⁹ m³')+cpItem(id+'-mean-rho','ρ̄ =','kg/m³');
+  h+='</div></div>';
+  h+='<p class="hint">ā, b̄, c̄, m̄ đã điền ở hàng "Trung bình" của bảng trên nên không lặp lại ở đây.</p>';
+
+  h+='<div class="subsub">b) Các giá trị sai số</div>';
+  h+=workBlock(id+'-w-err','Trình bày cách tính sai số của từng đại lượng a, b, c, m: sai số tuyệt đối từng lần đo, sai số trung bình, sai số toàn phần.');
+  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số trung bình</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
+  QTY.forEach(function(q){h+=cpItem(id+'-dmean-'+q.k,'Δ'+q.k+'\u0304 =',q.u);});
+  h+='</div></div>';
+  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số toàn phần</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
+  QTY.forEach(function(q){h+=cpItem(id+'-dfull-'+q.k,'Δ'+q.k+' =',q.u);});
+  h+='</div></div>';
+
+  h+=workBlock(id+'-w-Vrho','Trình bày cách tính sai số của thể tích và khối lượng riêng (ΔV/V̄, Δρ/ρ̄ và suy ra ΔV, Δρ).');
+  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số V và ρ</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
+  h+=cpItem(id+'-dV','ΔV =','10⁻⁹ m³')+cpItem(id+'-drho','Δρ =','kg/m³');
+  h+='</div></div>';
+
+  h+='<div class="subsub">c) Ghi kết quả</div><div class="resbox">';
+  h+='<div class="resline"><span class="rt">V = V̄ ± ΔV =</span><div class="cpf mf" data-mf="'+id+'-res-V"></div><input class="cpu" data-f="'+id+'-res-V-u" value="10⁻⁹ m³">'
+    +(MODE==='grade'?'<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'-res-V">—</span></span>':'')+'</div>';
+  h+='<div class="resline"><span class="rt">ρ = ρ̄ ± Δρ =</span><div class="cpf mf" data-mf="'+id+'-res-rho"></div><input class="cpu" data-f="'+id+'-res-rho-u" value="kg/m³">'
+    +(MODE==='grade'?'<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'-res-rho">—</span></span>':'')+'</div>';
+  h+='</div>';
+  return h;
+}
+function buildLab1Doc(mode){
+  MODE=mode||'edit';
+  var h='<div class="sheet">';
+  h+='<p class="dtitle">Báo cáo thí nghiệm Vật lý — Bài 1</p>';
+  h+='<h1 class="dhead">Đo các hằng số cơ bản: chiều dài, khối lượng</h1>';
+  h+='<p class="dsub">Measurement of basic constants: length, weight</p>';
+  h+='<table class="info"><tr>';
+  h+='<td class="lb">Lớp</td><td><input data-f="info-class" placeholder="PHYS ..."></td>';
+  h+='<td class="lb">Nhóm</td><td><input data-f="info-group" placeholder="VD: 01"></td>';
+  h+='<td rowspan="4" class="gv-cell"><div class="gv-label">Nhận xét của GV hướng dẫn</div>';
+  h+='<div class="gv-area" data-f="info-gvnote" contenteditable="'+(MODE==='grade'?'true':'false')+'"></div></td></tr>';
+  h+='<tr><td class="lb">Giờ học</td><td colspan="3"><input data-f="info-session" placeholder="VD: Thứ 3, tiết 7–9"></td></tr>';
+  h+='<tr><td class="lb">Chịu trách nhiệm chính báo cáo số 1</td><td colspan="3"><input data-f="info-leader" placeholder="Họ tên"></td></tr>';
+  h+='<tr><td class="lb">Họ tên<span class="name-warn">Không ghi tên = không có điểm</span></td><td colspan="3">';
+  for(var i=1;i<=5;i++)h+='<input data-f="info-name'+i+'" placeholder="'+i+'." style="margin-bottom:3px;">';
+  h+='</td></tr></table>';
+  h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
+  h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<div class="sec"><h2 class="sec-title">II. Bảng số liệu &amp; III. Tính toán, xử lí số liệu</h2>';
+  h+='<div class="mat-tabs"><button class="mat-tab active" data-mat="nhom">1. Khối nhôm (Al) — thước kẹp</button>';
+  h+='<button class="mat-tab" data-mat="dong">2. Khối đồng (Cu) — thước panme</button></div>';
+  h+='<div class="mat-panel active" data-matp="nhom">'+buildMatPanel({id:'nhom',no:1,instr:'thước kẹp',accL:'0.05',accM:'0.01'})+'</div>';
+  h+='<div class="mat-panel" data-matp="dong">'+buildMatPanel({id:'dong',no:2,instr:'thước panme',accL:'0.01',accM:'0.01'})+'</div>';
+  h+='</div></div>';
+  return h;
+}
+
+/* =================== REAL-TIME (Firebase Realtime Database) =================== */
+var REALTIME_ON=false;
+var reportRef=null, presenceRef=null;
+var myTabId='tab-'+Math.random().toString(36).slice(2,9);
+var rtPresence={};
+
+function openReportChannel(gid,course,lab){
+  var path='reports/'+gid+'-'+course+'-'+lab;
+  reportRef=firebase.database().ref(path+'/fields');
+  presenceRef=firebase.database().ref(path+'/presence');
+
+  reportRef.on('value', function(snap){
+    var all=snap.val()||{};
+    Object.keys(all).forEach(function(key){
+      var entry=all[key];
+      if(entry.by===myTabId) return;
+      applyRemoteField(entry.key, entry.kind, entry.value);
+    });
+  });
+
+  var myPresenceRef=presenceRef.child(myTabId);
+  myPresenceRef.set({name:S.user.name, ts:firebase.database.ServerValue.TIMESTAMP});
+  myPresenceRef.onDisconnect().remove();
+
+  presenceRef.on('value', function(snap){
+    var all=snap.val()||{};
+    rtPresence={};
+    Object.keys(all).forEach(function(id){ if(id!==myTabId) rtPresence[id]=all[id]; });
+    renderRtChips();
+  });
+}
+function closeReportChannel(){
+  if(presenceRef){ presenceRef.child(myTabId).remove(); presenceRef.off(); presenceRef=null; }
+  if(reportRef){ reportRef.off(); reportRef=null; }
+  rtPresence={}; REALTIME_ON=false;
+}
+function renderRtChips(){
+  var box=document.getElementById('rtChips'); if(!box) return;
+  var ids=Object.keys(rtPresence);
+  var h='<span class="rt-chip me"><span class="rt-pdot" style="background:#1f4b99;"></span>'+S.user.name+' (bạn)</span>';
+  ids.forEach(function(id){
+    h+='<span class="rt-chip"><span class="rt-pdot" style="background:#2c6b3f;"></span>'+rtPresence[id].name+'</span>';
+  });
+  box.innerHTML=h;
+}
+function broadcastField(key,kind,value){
+  if(!reportRef)return;
+  reportRef.child(key).set({key:key, kind:kind, value:value, by:myTabId});
+}
+function flashSync(el){
+  if(!el)return;
+  el.classList.add('sync-flash');
+  setTimeout(function(){ el.classList.remove('sync-flash'); },600);
+}
+function applyRemoteField(key,kind,value){
+  if(kind==='input'){
+    var el=document.querySelector('#docRoot [data-f="'+key+'"]');
+    if(el&&el.tagName==='INPUT'&&document.activeElement!==el){ el.value=value; flashSync(el); }
+  }else if(kind==='html'){
+    var el2=document.querySelector('#docRoot [data-f="'+key+'"]');
+    if(el2&&el2.tagName!=='INPUT'&&document.activeElement!==el2){ el2.innerHTML=value; flashSync(el2); }
+  }else if(kind==='math'){
+    var mf=mfMap[key];
+    var mfEl=document.querySelector('#docRoot [data-mf="'+key+'"]');
+    if(mf&&mfEl&&!(document.activeElement&&mfEl.contains(document.activeElement))){
+      try{ mf.latex(value); }catch(e){}
+      flashSync(mfEl);
+    }
+  }
+}
+
+/* =================== MATHQUILL =================== */
+var MQ=MathQuill.getInterface(2),activeMF=null,mfMap={},inlineSeq=0;
+function makeMF(el,ro){
+  if(ro){try{return MQ.StaticMath(el);}catch(e){return null;}}
+  var mf=MQ.MathField(el,{
+    spaceBehavesLikeTab:true,
+    autoCommands:'pi theta sqrt sum prod int alpha beta gamma delta Delta epsilon varepsilon zeta eta iota kappa lambda mu nu xi rho sigma tau upsilon phi varphi chi psi omega Gamma Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega infty partial nabla hbar ell',
+    autoOperatorNames:'ln log sin cos tan cot sec csc sinh cosh tanh arcsin arccos arctan exp lim max min sup inf det dim',
+    handlers:{edit:function(){
+      activeMF=mf;markDirty();
+      var k=el.dataset.mf;
+      if(REALTIME_ON&&reportRef&&k&&k.indexOf('inline-')!==0){ broadcastField(k,'math',mf.latex()); }
+    }}
+  });
+  el.addEventListener('focusin',function(){activeMF=mf;});
+  return mf;
+}
+function initDoc(readonly,gradeMode){
+  mfMap={};activeMF=null;
+  document.querySelectorAll('#docRoot .mf').forEach(function(el){mfMap[el.dataset.mf]=makeMF(el,readonly);});
+  document.querySelectorAll('#docRoot .mat-tab').forEach(function(b){
+    b.onclick=function(){
+      document.querySelectorAll('#docRoot .mat-tab').forEach(function(x){x.classList.remove('active');});
+      document.querySelectorAll('#docRoot .mat-panel').forEach(function(x){x.classList.remove('active');});
+      b.classList.add('active');
+      document.querySelector('#docRoot .mat-panel[data-matp="'+b.dataset.mat+'"]').classList.add('active');
+    };
+  });
+  if(readonly){
+    document.querySelectorAll('#docRoot input').forEach(function(i){i.readOnly=true;});
+    document.querySelectorAll('#docRoot [contenteditable]').forEach(function(e){
+      if(gradeMode&&e.dataset.f==='info-gvnote')return;
+      e.setAttribute('contenteditable','false');
+    });
+  }else{
+    document.querySelectorAll('#docRoot input, #docRoot [contenteditable]').forEach(function(e){
+      e.addEventListener('input',function(){
+        markDirty();
+        var k=e.dataset.f;
+        if(REALTIME_ON&&reportRef&&k&&k.indexOf('inline-')!==0){
+          broadcastField(k, e.tagName==='INPUT'?'input':'html', e.tagName==='INPUT'?e.value:e.innerHTML);
+        }
+      });
+    });
+  }
+  dirty=false;updateSaveState();
+}
+
+/* -------- Chèn công thức inline -------- */
+var savedRange=null;
+document.addEventListener('selectionchange',function(){
+  var sel=window.getSelection();if(sel.rangeCount===0)return;
+  var r=sel.getRangeAt(0),n=r.startContainer,el=(n.nodeType===1?n:n.parentNode);
+  if(el&&el.closest&&el.closest('.rich')&&el.closest('.rich').getAttribute('contenteditable')!=='false')savedRange=r.cloneRange();
+});
+function insertInlineFormula(){
+  var r=savedRange;
+  if(!r){var f=document.querySelector('#docRoot .rich[contenteditable="true"]');if(!f)return;
+    f.focus();r=document.createRange();r.selectNodeContents(f);r.collapse(false);}
+  inlineSeq++;
+  var sp=document.createElement('span');
+  sp.className='mf inline-mf';sp.setAttribute('contenteditable','false');sp.dataset.mf='inline-'+inlineSeq;
+  r.deleteContents();r.insertNode(sp);
+  var sep=document.createTextNode('\u00A0');sp.parentNode.insertBefore(sep,sp.nextSibling);
+  var nr=document.createRange();nr.setStartAfter(sep);nr.collapse(true);
+  var s=window.getSelection();s.removeAllRanges();s.addRange(nr);savedRange=nr.cloneRange();
+  var mf=makeMF(sp,false);mfMap[sp.dataset.mf]=mf;mf.focus();markDirty();
+}
+
+/* -------- Lưu / nạp -------- */
+var dirty=false;
+function markDirty(){if(!dirty){dirty=true;updateSaveState();}}
+function updateSaveState(){
+  var e=document.getElementById('saveState');if(!e)return;
+  e.textContent=dirty?'Có thay đổi chưa lưu':'Đã lưu';
+  e.style.color=dirty?'#8a6a15':'#4a5570';
+}
+function collectDocData(){
+  var d={fields:{},math:{},html:{}};
+  document.querySelectorAll('#docRoot [data-f]').forEach(function(el){
+    var k=el.dataset.f;
+    if(el.tagName==='INPUT')d.fields[k]=el.value;else d.html[k]=el.innerHTML;
+  });
+  Object.keys(mfMap).forEach(function(k){
+    if(k.indexOf('inline-')===0||!mfMap[k])return;
+    try{d.math[k]=mfMap[k].latex();}catch(e){}
+  });
+  return d;
+}
+function loadDocData(d){
+  if(!d)return;
+  Object.keys(d.fields||{}).forEach(function(k){
+    var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName==='INPUT')el.value=d.fields[k];});
+  Object.keys(d.html||{}).forEach(function(k){
+    var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName!=='INPUT')el.innerHTML=d.html[k];});
+  Object.keys(d.math||{}).forEach(function(k){if(mfMap[k]){try{mfMap[k].latex(d.math[k]);}catch(e){}}});
+  dirty=false;updateSaveState();
+}
+function saveDraft(){
+  var g=groupOf(S.user.groupId),r=ensureReport(g.id,g.course,S.lab);
+  r.data=collectDocData();
+  if(r.status==='empty')r.status='draft';
+  r.lastEditBy=S.user.id;r.lastEditAt=serverNow().toISOString();
+  dirty=false;
+  var e=document.getElementById('saveState');
+  if(e){e.textContent='Đã lưu lúc '+fmtDT(r.lastEditAt);e.style.color='#2c6b3f';}
+}
+
+/* =================== TIỆN ÍCH DÙNG CHUNG CHO MỌI MODULE =================== */
+function num(v){
+  if(v===undefined||v===null)return NaN;
+  var s=String(v).trim().replace(',','.');
+  if(s==='')return NaN;
+  var n=parseFloat(s);return isNaN(n)?NaN:n;
+}
+function r5(x){return isFinite(x)?(Math.round(x*100000)/100000):NaN;}
+function fm(x,dec){
+  if(!isFinite(x))return '—';
+  return x.toFixed(dec===undefined?5:dec);
+}
+window.LabUtils={num:num,r5:r5,fm:fm};
+
+/* fillCalcBoxes: hàm dùng CHUNG cho mọi bài — gọi module.compute(fields) rồi
+   đổ kết quả vào các span [data-calc="key"] tương ứng đã có sẵn trong buildDoc.
+   Module mới không cần đụng vào hàm này. */
+function fillCalcBoxes(data,module){
+  if(!data||!data.fields||!module||!module.compute)return;
+  var map;
+  try{ map=module.compute(data.fields); }catch(e){ return; }
+  Object.keys(map).forEach(function(key){
+    var el=document.querySelector('#docRoot [data-calc="'+key+'"]');
+    if(el) el.textContent=map[key];
+  });
+}
+
+/* =================== MODULE: PHYS101 — Bài 1 =================== */
+/* Đơn vị: a,b,c (10⁻³ m); m (10⁻³ kg); V (10⁻⁹ m³); ρ (kg/m³) */
+function computeMat_Lab1(F,id){
+  var acc={L:num(F[id+'-accL']),M:num(F[id+'-accM'])};
+  var out={};
+  ['a','b','c','m'].forEach(function(k){
+    var v=[num(F[id+'-'+k+'1']),num(F[id+'-'+k+'2']),num(F[id+'-'+k+'3'])];
+    var mean=(v[0]+v[1]+v[2])/3;
+    var dev=v.map(function(x){return Math.abs(mean-x);});
+    var dmean=(dev[0]+dev[1]+dev[2])/3;
+    var ht=(k==='m')?acc.M:acc.L;
+    out[k]={vals:v,mean:mean,dev:dev,dmean:dmean,dfull:ht+dmean};
+  });
+  var V=out.a.mean*out.b.mean*out.c.mean;
+  var rho=(out.m.mean/V)*1e6;
+  var relV=out.a.dfull/out.a.mean+out.b.dfull/out.b.mean+out.c.dfull/out.c.mean;
+  var dV=relV*V;
+  var relRho=out.m.dfull/out.m.mean+relV;
+  var dRho=relRho*rho;
+  out.V=V;out.rho=rho;out.dV=dV;out.dRho=dRho;out.relV=relV;out.relRho=relRho;
+  return out;
+}
+function computeLab1(F){
+  var out={};
+  ['nhom','dong'].forEach(function(id){
+    var c;
+    try{c=computeMat_Lab1(F,id);}catch(e){return;}
+    out[id+'-mean-V']=fm(c.V,5);
+    out[id+'-mean-rho']=fm(c.rho,2);
+    ['a','b','c','m'].forEach(function(k){
+      out[id+'-dmean-'+k]=fm(c[k].dmean,5);
+      out[id+'-dfull-'+k]=fm(c[k].dfull,5);
+    });
+    out[id+'-dV']=fm(c.dV,5);
+    out[id+'-drho']=fm(c.dRho,2);
+    out[id+'-res-V']=fm(c.V,2)+' ± '+fm(c.dV,2);
+    out[id+'-res-rho']=fm(c.rho,2)+' ± '+fm(c.dRho,2);
+  });
+  return out;
+}
+registerLabModule('PHYS101',1,{
+  title:'Đo các hằng số cơ bản: chiều dài, khối lượng',
+  buildDoc:buildLab1Doc,
+  compute:computeLab1
+});
+
+
+/* =================== ADMIN =================== */
+function goAdmin(tab){
+  if(tab)S.adminTab=tab;showFab(false);S.gradeCtx=null;
+  var h='<h1 class="page-title">Quản trị hệ thống</h1>';
+  h+='<p class="page-sub">Quản lý bài nộp, chấm điểm, nhóm sinh viên, tài khoản và template.</p>';
+  h+='<div class="admin-tabs">';
+  [['submissions','Quản lý bài nộp'],['grading','Chấm bài'],['groups','Quản lý nhóm'],['accounts','Tài khoản sinh viên'],['templates','Quản lý template']].forEach(function(t){
+    h+='<button class="admin-tab'+(S.adminTab===t[0]?' active':'')+'" onclick="goAdmin(\''+t[0]+'\')">'+t[1]+'</button>';
+  });
+  h+='</div><div id="adminBody"></div>';
+  setView(h);
+  ({submissions:renderSubmissions,grading:renderGrading,groups:renderGroups,accounts:renderAccounts,templates:renderTemplates})[S.adminTab]();
+}
+
+function renderSubmissions(){
+  var h='<div class="alert info">Thời gian nộp lấy theo <b>giờ máy chủ</b> khi sinh viên bấm nộp — không phụ thuộc đồng hồ máy sinh viên.</div>';
+  h+='<div class="panel"><div class="panel-head"><h3>Danh sách báo cáo</h3><span class="note">Bấm vào dòng để xem chi tiết nhóm, thành viên và tình trạng ghi tên</span></div>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr>'
+   +'<th>Môn</th><th>Bài</th><th>Nhóm</th><th>Tình trạng</th><th>Tên trong BC</th><th>Sửa lần cuối</th><th>Thời gian nộp</th><th>Điểm</th>'
+   +'</tr></thead><tbody>';
+  var rows=DB.reports.slice().sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
+  rows.forEach(function(r){
+    var g=groupOf(r.groupId),ms=membersOf(r.groupId),mc=checkMembers(r);
+    h+='<tr class="clickable" onclick="showSubDetail(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">';
+    h+='<td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+(g?g.name:r.groupId)+'</td>';
+    h+='<td><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></td>';
+    h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">—</span>'
+      :'<span style="color:'+(mc.missing.length>0?'#a02c26':'#2c6b3f')+';">'+mc.credited.length+'/'+ms.length+'</span>')+'</td>';
+    h+='<td class="tiny muted">'+fmtDT(r.lastEditAt)+'<br>'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td>';
+    h+='<td class="tiny muted">'+fmtDT(r.submittedAt)+'</td>';
+    h+='<td>'+(r.grade!=null?'<b>'+r.grade+'</b>/20':'<span class="tiny muted">—</span>')+'</td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  document.getElementById('adminBody').innerHTML=h;
+}
+function showSubDetail(gid,course,lab){
+  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">';
+  h+='<div class="modal-head"><h3>'+course+' — Bài '+lab+' — '+g.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="kv"><span class="k">Tình trạng</span><span><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></span></div>';
+  h+='<div class="kv"><span class="k">Ca học</span><span>'+g.session+'</span></div>';
+  h+='<div class="kv"><span class="k">Sửa lần cuối</span><span>'+fmtDT(r.lastEditAt)+(r.lastEditBy?' — '+userName(r.lastEditBy):'')+'</span></div>';
+  h+='<div class="kv"><span class="k">Thời gian nộp (giờ máy chủ)</span><span>'+fmtDT(r.submittedAt)+'</span></div>';
+  h+='<div class="kv"><span class="k">Điểm</span><span>'+(r.grade!=null?'<b>'+r.grade+'</b>/20':'Chưa chấm')+'</span></div>';
+  h+='<div style="margin-top:16px;"><div style="font-size:12px;color:#4a5570;margin-bottom:7px;">Thành viên nhóm và tình trạng ghi tên trong báo cáo</div>';
+  h+='<table class="list" style="border:1px solid #e8e5db;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:140px;">Có tên trong BC</th></tr></thead><tbody>';
+  ms.forEach(function(m){
+    var ok=mc.credited.some(function(x){return x.id===m.id;});
+    h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
+    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">Không — 0 điểm</span>')+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  if(mc.unknown.length>0)
+    h+='<div class="alert warn" style="margin-top:12px;"><b>Tên trong báo cáo không khớp danh sách nhóm:</b> '+mc.unknown.join(', ')+'</div>';
+  h+='</div></div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button>';
+  if(r.status==='submitted'||r.status==='graded'){
+    h+='<button class="btn-ghost" onclick="unlockReport(\''+gid+'\',\''+course+'\','+lab+')">Mở khóa cho sửa lại</button>';
+    h+='<button class="btn-primary" onclick="closeModal();openGradeView(\''+gid+'\',\''+course+'\','+lab+')">Mở bài để chấm</button>';
+  }
+  h+='</div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function unlockReport(gid,course,lab){
+  var r=reportOf(gid,course,lab);r.status='draft';r.submittedAt=null;closeModal();goAdmin('submissions');
+}
+
+function renderGrading(){
+  var subs=DB.reports.filter(function(r){return r.status==='submitted'||r.status==='graded';});
+  var h='<div class="alert info">Mỗi bài <b>20 điểm</b> — tổng 5 bài là <b>100 điểm</b>. Khi mở bài để chấm, hệ thống hiển thị <b>giá trị tự tính từ bảng số liệu của sinh viên</b> ngay cạnh mỗi ô chốt để đối chiếu nhanh.</div>';
+  h+='<div class="panel"><div class="panel-head"><h3>Báo cáo đã nộp</h3><span class="note">'+subs.length+' báo cáo</span></div>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Môn</th><th>Bài</th><th>Nhóm</th><th>Nộp lúc</th><th>Điểm /20</th><th style="width:130px;"></th></tr></thead><tbody>';
+  if(subs.length===0)h+='<tr><td colspan="6" class="muted" style="padding:20px;text-align:center;">Chưa có báo cáo nào được nộp.</td></tr>';
+  subs.forEach(function(r){
+    var g=groupOf(r.groupId);
+    h+='<tr><td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+g.name+'</td>';
+    h+='<td class="tiny muted">'+fmtDT(r.submittedAt)+'</td>';
+    h+='<td>'+(r.grade!=null?'<b>'+r.grade+'</b>':'<span class="muted tiny">chưa chấm</span>')+'</td>';
+    h+='<td><button class="btn-ghost btn-sm" onclick="openGradeView(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">Mở chấm</button></td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+
+  /* Bảng tổng điểm theo nhóm */
+  h+='<div class="panel"><div class="panel-head"><h3>Tổng điểm theo nhóm</h3><span class="note">5 bài × 20 điểm = 100 điểm</span></div>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Nhóm</th><th>Môn</th>';
+  for(var i=1;i<=5;i++)h+='<th style="width:70px;">Bài '+i+'</th>';
+  h+='<th style="width:90px;">Tổng /100</th></tr></thead><tbody>';
+  DB.groups.forEach(function(g){
+    var tot=0,any=false;
+    h+='<tr><td><b>'+g.name+'</b></td><td class="tiny muted">'+g.course+'</td>';
+    for(var i=1;i<=5;i++){
+      var r=reportOf(g.id,g.course,i);
+      var v=(r&&r.grade!=null)?parseFloat(r.grade):null;
+      if(v!=null){tot+=v;any=true;}
+      h+='<td class="tiny">'+(v!=null?v:'<span class="muted">—</span>')+'</td>';
+    }
+    h+='<td>'+(any?'<b>'+tot+'</b>':'<span class="muted tiny">—</span>')+'</td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  document.getElementById('adminBody').innerHTML=h;
+}
+
+/* ---- Màn hình chấm: xem toàn bộ báo cáo + đối chiếu ---- */
+function openGradeView(gid,course,lab){
+  S.gradeCtx={gid:gid,course:course,lab:lab};
+  var mod=getLabModule(course,lab);
+  if(!mod){ alert('Bài này chưa có module chấm điểm.'); return; }
+  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
+  showFab(false);
+
+  var h='<div class="crumbs"><a onclick="goAdmin(\'grading\')">Chấm bài</a> › '+course+' Bài '+lab+' › '+g.name+'</div>';
+  h+='<div class="actionbar"><div>';
+  h+='<div style="font-size:16px;font-weight:600;">Chấm bài — '+g.name+' · Bài '+lab+'</div>';
+  h+='<div class="tiny muted" style="margin-top:3px;">Nộp lúc '+fmtDT(r.submittedAt)+' · Sửa cuối bởi '+(r.lastEditBy?userName(r.lastEditBy):'—')+'</div>';
+  h+='</div><div class="spacer"></div>';
+  h+='<button class="btn-ghost" onclick="goAdmin(\'grading\')">Quay lại danh sách</button></div>';
+
+  h+='<div class="panel"><div class="panel-body" style="padding:12px 16px;">';
+  h+='<div style="font-size:12px;color:#4a5570;margin-bottom:8px;">Thành viên được tính điểm bài này</div>';
+  h+='<table class="list" style="border:1px solid #e8e5db;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:150px;">Tên trong báo cáo</th></tr></thead><tbody>';
+  ms.forEach(function(m){
+    var ok=mc.credited.some(function(x){return x.id===m.id;});
+    h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
+    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">Không — 0 điểm</span>')+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  if(mc.unknown.length>0)h+='<div class="alert warn" style="margin:10px 0 0;"><b>Tên lạ trong báo cáo:</b> '+mc.unknown.join(', ')+'</div>';
+  h+='</div></div>';
+
+  h+='<div class="alert info">Ô <b>xanh "Hệ thống tính"</b> là giá trị tính lại từ chính bảng số liệu sinh viên nhập, đặt ngay cạnh ô chốt để đối chiếu. Phần trình bày tự do vẫn cần đọc để chấm cách làm bài.</div>';
+  h+='<div id="docRoot">'+mod.buildDoc('grade')+'</div>';
+
+  h+='<div class="gradebar">';
+  h+='<div class="gfield"><label>Điểm bài này (tối đa 20)</label><input id="gScore" class="score-in" value="'+(r.grade!=null?r.grade:'')+'" placeholder="0 – 20"></div>';
+  h+='<div style="flex:1 1 300px;"><label style="display:block;font-size:11px;color:#4a5570;margin-bottom:4px;">Nhận xét (hiện trong ô "Nhận xét của GV" ở báo cáo)</label>';
+  h+='<textarea id="gNote" class="note-in"></textarea></div>';
+  h+='<div class="gfield"><button class="btn-primary" onclick="saveGradeInline()">Lưu điểm &amp; nhận xét</button></div>';
+  h+='</div>';
+
+  setView(h,true);
+  initDoc(true,true);
+  if(r.data)loadDocData(r.data);
+  fillCalcBoxes(r.data,mod);
+  var nt=document.getElementById('gNote');
+  var gv=document.querySelector('#docRoot [data-f="info-gvnote"]');
+  if(nt&&gv)nt.value=gv.innerText||'';
+  if(nt&&gv)nt.addEventListener('input',function(){gv.innerHTML=nt.value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');});
+}
+function saveGradeInline(){
+  var c=S.gradeCtx;if(!c)return;
+  var r=reportOf(c.gid,c.course,c.lab);
+  var sc=document.getElementById('gScore').value.trim();
+  var nv=parseFloat(sc);
+  if(sc!==''&&(isNaN(nv)||nv<0||nv>20)){alert('Điểm phải nằm trong khoảng 0 – 20.');return;}
+  var note=document.getElementById('gNote').value;
+  if(!r.data)r.data={fields:{},math:{},html:{}};
+  if(!r.data.html)r.data.html={};
+  r.data.html['info-gvnote']=note.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+  r.grade=sc===''?null:nv;
+  if(sc!=='')r.status='graded';
+  goAdmin('grading');
+}
+
+/* ---- Quản lý nhóm ---- */
+function renderGroups(){
+  if(DB.classes.length>0 && !DB.classes.some(function(c){return c.id===S.classTab;})){
+    S.classTab=DB.classes[0].id;
+  }
+  var h='<div class="alert info">Mỗi <b>Lớp</b> là một lớp học phần thực tế (VD: PHYS101.1 học Thứ 3). Trong mỗi lớp có nhiều <b>Nhóm</b> làm báo cáo — chỉ sinh viên cùng nhóm mới xem/sửa được báo cáo của nhóm đó. Chỉ thêm được sinh viên <b>đã có tài khoản</b>.</div>';
+  h+='<div class="admin-tabs" style="margin-bottom:16px;">';
+  DB.classes.forEach(function(c){
+    h+='<button class="admin-tab'+(S.classTab===c.id?' active':'')+'" onclick="switchClassTab(\''+c.id+'\')">'+c.name+'</button>';
+  });
+  h+='<button class="admin-tab" style="color:#1f4b99;" onclick="openAddClass()">+ Thêm lớp</button>';
+  h+='</div>';
+
+  if(DB.classes.length===0){
+    h+='<div class="alert warn">Chưa có lớp nào. Bấm "+ Thêm lớp" để tạo lớp học phần đầu tiên.</div>';
+    document.getElementById('adminBody').innerHTML=h; return;
+  }
+
+  var cls=classOf(S.classTab);
+  h+='<div class="panel"><div class="panel-head"><h3>'+cls.name+'</h3>';
+  h+='<span class="note">'+cls.course+' · '+cls.schedule+'</span></div>';
+  h+='<div class="panel-body" style="display:flex;gap:9px;">';
+  h+='<button class="btn-ghost btn-sm" onclick="openEditClass(\''+cls.id+'\')">Sửa thông tin lớp</button>';
+  h+='<button class="btn-ghost btn-sm" onclick="deleteClass(\''+cls.id+'\')">Xóa lớp</button>';
+  h+='</div></div>';
+
+  h+='<div class="actionbar"><div class="spacer"></div><button class="btn-primary" onclick="openAddGroup(\''+cls.id+'\')">+ Thêm nhóm trong lớp này</button></div>';
+
+  var groups=groupsOfClass(cls.id);
+  if(groups.length===0) h+='<div class="alert warn">Lớp này chưa có nhóm nào.</div>';
+  groups.forEach(function(g){
+    var ms=membersOf(g.id);
+    h+='<div class="panel"><div class="panel-head"><h3>'+g.name+'</h3>';
+    h+='<button class="btn-ghost btn-sm" onclick="openAddMember(\''+g.id+'\')">+ Thêm sinh viên vào nhóm</button></div>';
+    h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:120px;">Tài khoản</th><th>Họ tên</th><th style="width:90px;"></th></tr></thead><tbody>';
+    if(ms.length===0)h+='<tr><td colspan="3" class="muted tiny" style="text-align:center;padding:16px;">Chưa có sinh viên</td></tr>';
+    ms.forEach(function(m){
+      h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
+      h+='<td><button class="btn-ghost btn-sm" onclick="removeMember(\''+m.id+'\')">Gỡ</button></td></tr>';
+    });
+    h+='</tbody></table></div></div>';
+  });
+  document.getElementById('adminBody').innerHTML=h;
+}
+function switchClassTab(cid){ S.classTab=cid; renderGroups(); }
+
+/* -------- Quản lý Lớp -------- */
+function openAddClass(){
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:460px;">';
+  h+='<div class="modal-head"><h3>Thêm lớp học phần</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Tên lớp</label><input id="clName" placeholder="VD: PHYS101.1"></div>';
+  h+='<div class="field"><label>Môn thí nghiệm</label><select id="clCourse">';
+  DB.courses.forEach(function(c){h+='<option value="'+c.code+'">'+c.code+' — '+c.name+'</option>';});
+  h+='</select></div>';
+  h+='<div class="field"><label>Thời gian học</label><input id="clSchedule" placeholder="VD: Thứ 3, tiết 7–9"></div>';
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="addClass()">Tạo lớp</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function addClass(){
+  var n=document.getElementById('clName').value.trim();
+  if(!n){alert('Nhập tên lớp');return;}
+  var id='C'+(DB.classes.length+1);
+  var c={id:id,name:n,course:document.getElementById('clCourse').value,schedule:document.getElementById('clSchedule').value.trim()||'—'};
+  DB.classes.push(c); S.classTab=id;
+  closeModal();goAdmin('groups');
+}
+function openEditClass(cid){
+  var c=classOf(cid);
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:460px;">';
+  h+='<div class="modal-head"><h3>Sửa thông tin lớp</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Tên lớp</label><input id="clName" value="'+c.name+'"></div>';
+  h+='<div class="field"><label>Môn thí nghiệm</label><select id="clCourse">';
+  DB.courses.forEach(function(x){h+='<option value="'+x.code+'"'+(x.code===c.course?' selected':'')+'>'+x.code+' — '+x.name+'</option>';});
+  h+='</select></div>';
+  h+='<div class="field"><label>Thời gian học</label><input id="clSchedule" value="'+c.schedule+'"></div>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">Đổi môn hoặc thời gian sẽ áp dụng cho toàn bộ nhóm trong lớp này.</p>';
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="saveEditClass(\''+cid+'\')">Lưu</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function saveEditClass(cid){
+  var c=classOf(cid);
+  c.name=document.getElementById('clName').value.trim()||c.name;
+  c.course=document.getElementById('clCourse').value;
+  c.schedule=document.getElementById('clSchedule').value.trim()||'—';
+  groupsOfClass(cid).forEach(function(g){ g.course=c.course; g.session=c.schedule; });
+  closeModal();goAdmin('groups');
+}
+function deleteClass(cid){
+  var groups=groupsOfClass(cid);
+  if(groups.length>0){ alert('Lớp này còn '+groups.length+' nhóm. Xóa hết nhóm trong lớp trước khi xóa lớp.'); return; }
+  DB.classes=DB.classes.filter(function(c){return c.id!==cid;});
+  if(S.classTab===cid) S.classTab=DB.classes[0]?DB.classes[0].id:null;
+  goAdmin('groups');
+}
+
+/* -------- Quản lý Nhóm (trong 1 lớp) -------- */
+function openAddGroup(classId){
+  var c=classOf(classId);
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:440px;">';
+  h+='<div class="modal-head"><h3>Thêm nhóm trong '+c.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Tên nhóm</label><input id="ngName" placeholder="VD: Nhóm 03"></div>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">Nhóm sẽ tự thuộc lớp <b>'+c.name+'</b> ('+c.course+' · '+c.schedule+').</p>';
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="addGroup(\''+classId+'\')">Tạo nhóm</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function addGroup(classId){
+  var n=document.getElementById('ngName').value.trim();
+  if(!n){alert('Nhập tên nhóm');return;}
+  var c=classOf(classId);
+  var id='G'+(DB.groups.length+1<10?'0':'')+(DB.groups.length+1);
+  DB.groups.push({id:id,classId:classId,course:c.course,name:n,session:c.schedule});
+  closeModal();goAdmin('groups');
+}
+function openAddMember(gid){
+  var free=DB.users.filter(function(u){return u.role==='student'&&!u.groupId;});
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:500px;">';
+  h+='<div class="modal-head"><h3>Thêm sinh viên vào '+groupOf(gid).name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  if(free.length===0){
+    h+='<div class="alert warn" style="margin-bottom:0;">Không còn tài khoản sinh viên nào chưa xếp nhóm.<br>Vào tab <b>Tài khoản sinh viên</b> để import hoặc tạo tài khoản trước.</div>';
+  }else{
+    h+='<div class="field"><label>Chọn từ danh sách tài khoản đã có (chưa xếp nhóm)</label><select id="nmPick">';
+    free.forEach(function(u){h+='<option value="'+u.id+'">'+u.id+' — '+u.name+'</option>';});
+    h+='</select></div>';
+    h+='<p class="tiny muted" style="margin:6px 0 0;">Chỉ tài khoản đã tồn tại mới được thêm vào nhóm — không thể tạo tên rời trong danh sách nhóm.</p>';
+  }
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button>';
+  if(free.length>0)h+='<button class="btn-primary" onclick="addMember(\''+gid+'\')">Thêm vào nhóm</button>';
+  h+='</div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function addMember(gid){
+  var id=document.getElementById('nmPick').value;
+  var u=DB.users.find(function(x){return x.id===id;});
+  if(u)u.groupId=gid;
+  closeModal();goAdmin('groups');
+}
+function removeMember(uid){
+  var u=DB.users.find(function(x){return x.id===uid;});if(u)u.groupId=null;goAdmin('groups');
+}
+
+/* ---- Tài khoản sinh viên ---- */
+function renderAccounts(){
+  var studs=DB.users.filter(function(u){return u.role==='student';});
+  var h='<div class="alert info">Danh sách tài khoản ở đây là <b>nguồn duy nhất</b> để xếp vào nhóm — không thể thêm tên vào nhóm nếu chưa có tài khoản tương ứng ở đây.</div>';
+  h+='<div class="actionbar"><div class="spacer"></div>';
+  h+='<button class="btn-ghost" onclick="openImportStudents()">Import danh sách lớp</button>';
+  h+='<button class="btn-primary" onclick="openAddAccount()">+ Tạo tài khoản</button></div>';
+  h+='<div class="panel"><div class="panel-head"><h3>Tài khoản sinh viên</h3><span class="note">'+studs.length+' tài khoản</span></div>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:120px;">Tài khoản</th><th>Họ tên</th><th style="width:190px;">Email</th><th style="width:170px;">Nhóm</th><th style="width:90px;"></th></tr></thead><tbody>';
+  if(studs.length===0)h+='<tr><td colspan="5" class="muted tiny" style="text-align:center;padding:18px;">Chưa có tài khoản nào.</td></tr>';
+  studs.forEach(function(u){
+    var g=groupOf(u.groupId);
+    h+='<tr><td class="tiny">'+u.id+'</td><td>'+u.name+'</td><td class="tiny muted">'+(u.email||'—')+'</td>';
+    h+='<td>'+(g?g.name+' <span class="tiny muted">('+g.course+')</span>':'<span class="tiny muted">chưa xếp nhóm</span>')+'</td>';
+    h+='<td><button class="btn-ghost btn-sm" onclick="delAccount(\''+u.id+'\')">Xóa</button></td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  document.getElementById('adminBody').innerHTML=h;
+}
+
+/* -------- Tạo 1 tài khoản thủ công -------- */
+function genUsername(email,mssv){
+  if(email && email.indexOf('@')>0) return email.split('@')[0].trim().toLowerCase();
+  return (mssv||'').trim();
+}
+function openAddAccount(){
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:480px;">';
+  h+='<div class="modal-head"><h3>Tạo tài khoản sinh viên</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Họ tên</label><input id="naName" placeholder="Họ và tên đầy đủ"></div>';
+  h+='<div class="form-row">';
+  h+='<div class="field"><label>Email (để tự sinh tài khoản đăng nhập)</label><input id="naEmail" placeholder="vd: a.nguyen@student.eiu.edu.vn" oninput="previewUsername()"></div>';
+  h+='<div class="field"><label>MSSV (dùng làm mật khẩu ban đầu)</label><input id="naMssv" placeholder="VD: 2211007" oninput="previewUsername()"></div>';
+  h+='</div>';
+  h+='<div class="alert info" id="naPreview" style="margin:4px 0 0;">Nhập email hoặc MSSV để xem tài khoản sẽ được tạo.</div>';
+  h+='<p class="tiny muted" style="margin:10px 0 0;">Có email → tài khoản = phần trước @ trong email. Không có email → tài khoản = MSSV. Mật khẩu ban đầu luôn là MSSV.</p>';
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="addAccount()">Tạo</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function previewUsername(){
+  var email=document.getElementById('naEmail').value.trim();
+  var mssv=document.getElementById('naMssv').value.trim();
+  var uid=genUsername(email,mssv);
+  var box=document.getElementById('naPreview');
+  if(!uid){ box.textContent='Nhập email hoặc MSSV để xem tài khoản sẽ được tạo.'; return; }
+  var dup=DB.users.some(function(u){return u.id===uid;});
+  box.innerHTML='Tài khoản đăng nhập: <b>'+uid+'</b> · Mật khẩu: <b>'+(mssv||'—')+'</b>'+(dup?' <span style="color:#a02c26;">— đã tồn tại, sẽ báo lỗi khi tạo</span>':'');
+}
+function addAccount(){
+  var nm=document.getElementById('naName').value.trim();
+  var email=document.getElementById('naEmail').value.trim();
+  var mssv=document.getElementById('naMssv').value.trim();
+  if(!nm||!mssv){alert('Nhập ít nhất Họ tên và MSSV.');return;}
+  var uid=genUsername(email,mssv);
+  if(!uid){alert('Không xác định được tài khoản — cần email hoặc MSSV.');return;}
+  if(DB.users.some(function(u){return u.id===uid;})){alert('Tài khoản "'+uid+'" đã tồn tại.');return;}
+  DB.users.push({id:uid,pass:mssv,name:nm,email:email||null,role:'student',groupId:null});
+  closeModal();goAdmin('accounts');
+}
+function delAccount(id){
+  var i=DB.users.findIndex(function(u){return u.id===id;});
+  if(i>=0)DB.users.splice(i,1);
+  goAdmin('accounts');
+}
+
+/* -------- Import danh sách lớp (nhiều tài khoản cùng lúc) -------- */
+function openImportStudents(){
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:720px;">';
+  h+='<div class="modal-head"><h3>Import danh sách lớp</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Tải file Excel/CSV (cột theo thứ tự: Họ tên, Email, MSSV — dòng tiêu đề nếu có sẽ tự bỏ qua)</label>';
+  h+='<input type="file" id="impFile" accept=".xlsx,.xls,.csv" onchange="handleExcelFile(event)" style="width:100%;padding:7px;border:1px solid #d8d4c8;background:#fff;font-size:12.5px;"></div>';
+  h+='<div style="text-align:center;font-size:11.5px;color:#4a5570;margin:10px 0;">— hoặc dán trực tiếp bên dưới —</div>';
+  h+='<div class="field"><label>Dán danh sách — mỗi dòng 1 sinh viên, các cột cách nhau bằng dấu phẩy hoặc Tab (dán trực tiếp từ Excel đều được)</label>';
+  h+='<textarea id="impText" style="width:100%;min-height:110px;padding:9px 10px;border:1px solid #d8d4c8;font-size:12.5px;font-family:ui-monospace,monospace;" placeholder="Họ tên, Email, MSSV&#10;Nguyễn Văn A, a.nguyen@student.eiu.edu.vn, 2211010&#10;Trần Thị B, b.tran@student.eiu.edu.vn, 2211011"></textarea></div>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">Định dạng mỗi dòng: <b>Họ tên, Email, MSSV</b>. Có thể bỏ cột Email (chỉ Họ tên, MSSV) — khi đó tài khoản đăng nhập sẽ dùng MSSV. Mật khẩu ban đầu luôn là MSSV.</p>';
+  h+='<div id="impPreviewWrap"></div>';
+  h+='</div><div class="modal-foot" id="impFoot">';
+  h+='<button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="doImportPreview()">Xem trước</button>';
+  h+='</div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function handleExcelFile(evt){
+  var file=evt.target.files[0]; if(!file) return;
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var data=new Uint8Array(e.target.result);
+      var wb=XLSX.read(data,{type:'array'});
+      var ws=wb.Sheets[wb.SheetNames[0]];
+      var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      var lines=rows.map(function(r){
+        return r.map(function(c){return String(c).trim();}).join('\t');
+      }).filter(function(l){return l.replace(/\t/g,'').trim()!=='';});
+      document.getElementById('impText').value=lines.join('\n');
+      doImportPreview();
+    }catch(err){
+      alert('Không đọc được file. Kiểm tra lại định dạng .xlsx/.xls/.csv.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function parseImportLine(line){
+  var parts = line.indexOf('\t')>=0 ? line.split('\t') : line.split(',');
+  parts = parts.map(function(p){return p.trim();}).filter(function(p,i,arr){return !(arr.length>3 && false);});
+  var name='',email='',mssv='';
+  if(parts.length>=3){ name=parts[0]; email=parts[1]; mssv=parts[2]; }
+  else if(parts.length===2){ name=parts[0]; mssv=parts[1]; }
+  else if(parts.length===1){ name=parts[0]; }
+  return {name:name,email:email,mssv:mssv};
+}
+var IMPORT_ROWS=[];
+function doImportPreview(){
+  var raw=document.getElementById('impText').value;
+  var lines=raw.split('\n').map(function(l){return l.trim();}).filter(function(l){return l.length>0;});
+  var header0=lines[0]?lines[0].toLowerCase():'';
+  if(header0.indexOf('họ tên')>=0 || header0.indexOf('email')>=0 || header0.indexOf('mssv')>=0){ lines.shift(); }
+
+  var seen={};
+  IMPORT_ROWS=lines.map(function(line){
+    var row=parseImportLine(line);
+    var uid=genUsername(row.email,row.mssv);
+    var status='ok', reason='';
+    if(!row.name||!row.mssv){ status='invalid'; reason='Thiếu họ tên hoặc MSSV'; }
+    else if(!uid){ status='invalid'; reason='Không xác định được tài khoản'; }
+    else if(DB.users.some(function(u){return u.id===uid;}) || seen[uid]){ status='duplicate'; reason='Tài khoản đã tồn tại'; }
+    if(uid) seen[uid]=true;
+    row.uid=uid; row.status=status; row.reason=reason;
+    return row;
+  });
+
+  var okCount=IMPORT_ROWS.filter(function(r){return r.status==='ok';}).length;
+  var h='<div class="tscroll" style="margin-top:12px;"><table class="data" style="min-width:0;"><thead><tr>';
+  h+='<th>Họ tên</th><th>Email</th><th>MSSV</th><th>Tài khoản</th><th>Trạng thái</th></tr></thead><tbody>';
+  IMPORT_ROWS.forEach(function(r){
+    var badge = r.status==='ok' ? '<span class="status graded">Sẽ tạo</span>'
+      : r.status==='duplicate' ? '<span class="status draft">Trùng — bỏ qua</span>'
+      : '<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">'+r.reason+'</span>';
+    h+='<tr><td>'+(r.name||'—')+'</td><td class="tiny">'+(r.email||'—')+'</td><td class="tiny">'+(r.mssv||'—')+'</td>';
+    h+='<td class="tiny">'+(r.uid||'—')+'</td><td>'+badge+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  h+='<div class="alert '+(okCount>0?'ok':'warn')+'" style="margin-top:10px;">'+okCount+'/'+IMPORT_ROWS.length+' dòng hợp lệ, sẽ được tạo tài khoản. Dòng trùng hoặc thiếu thông tin sẽ bị bỏ qua.</div>';
+  document.getElementById('impPreviewWrap').innerHTML=h;
+
+  document.getElementById('impFoot').innerHTML=
+    '<button class="btn-ghost" onclick="closeModal()">Hủy</button>'+
+    '<button class="btn-ghost" onclick="doImportPreview()">Xem trước lại</button>'+
+    '<button class="btn-primary" '+(okCount===0?'disabled':'')+' onclick="doImportConfirm()">Tạo '+okCount+' tài khoản</button>';
+}
+function doImportConfirm(){
+  var created=0;
+  IMPORT_ROWS.forEach(function(r){
+    if(r.status!=='ok')return;
+    DB.users.push({id:r.uid,pass:r.mssv,name:r.name,email:r.email||null,role:'student',groupId:null});
+    created++;
+  });
+  IMPORT_ROWS=[];
+  closeModal();
+  goAdmin('accounts');
+}
+
+/* ---- Template ---- */
+function renderTemplates(){
+  var h='<div class="alert demo"><b>Phần demo.</b> Cấu trúc mỗi bài khác nhau nên cách cấu hình template sẽ thống nhất riêng cho từng bài.</div>';
+  DB.courses.forEach(function(c){
+    var labs=DB.labs[c.code]||[];
+    h+='<div class="panel"><div class="panel-head"><h3>'+c.code+' — '+c.name+'</h3></div>';
+    h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:50px;">Bài</th><th>Tên bài</th><th style="width:150px;">Template</th><th style="width:120px;"></th></tr></thead><tbody>';
+    labs.forEach(function(l){
+      var has=!!getLabModule(c.code,l.no);
+      h+='<tr><td><b>'+l.no+'</b></td><td>'+(has?getLabModule(c.code,l.no).title:l.title)+'</td>';
+      h+='<td>'+(has?'<span class="status graded">Đã cấu hình</span>':'<span class="status empty">Chưa có</span>')+'</td>';
+      h+='<td><button class="btn-ghost btn-sm" onclick="alert(\'Màn hình cấu hình template sẽ thiết kế riêng cho từng bài.\')">'+(has?'Sửa':'Tạo')+'</button></td></tr>';
+    });
+    h+='</tbody></table></div></div>';
+  });
+  document.getElementById('adminBody').innerHTML=h;
+}
+</script>
+</body>
+</html>
