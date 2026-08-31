@@ -5,14 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hệ thống Báo cáo Thí nghiệm Vật lý — EIU</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/mathquill/0.10.1/mathquill.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-  /* ====== ĐIỀN ĐÚNG 6 GIÁ TRỊ NÀY TỪ FIREBASE CONSOLE (Project settings → General → Your apps) ====== */
   const firebaseConfig = {
     apiKey: "AIzaSyAtbQwE6kiuxHMwxPRtx2Y233d0hhmvfrI",
     authDomain: "eiu-baocao-vatly.firebaseapp.com",
-    databaseURL: "https://eiu-baocao-vatly-default-rtdb.asia-southeast1.firebasedatabase.app", // lấy đúng URL có hậu tố vùng, xem cảnh báo màu vàng trong Console nếu sai
+    databaseURL: "https://eiu-baocao-vatly-default-rtdb.asia-southeast1.firebasedatabase.app",
     projectId: "eiu-baocao-vatly",
     storageBucket: "eiu-baocao-vatly.appspot.com",
     messagingSenderId: "303508416424",
@@ -20,120 +22,234 @@
   };
   firebase.initializeApp(firebaseConfig);
 </script>
+<script>
+/* Theme sáng/tối — đặt ngay trong <head> để áp dụng TRƯỚC khi trang vẽ (không nháy màu).
+   Lưu lựa chọn vào localStorage; lần đầu theo cài đặt hệ điều hành của máy. */
+(function(){
+  try{
+    var t=localStorage.getItem('eiu-theme');
+    if(t!=='dark'&&t!=='light') t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';
+    document.documentElement.setAttribute('data-theme',t);
+  }catch(e){ document.documentElement.setAttribute('data-theme','light'); }
+})();
+function toggleTheme(){
+  var next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme',next);
+  try{localStorage.setItem('eiu-theme',next);}catch(e){}
+}
+</script>
 <style>
 :root{
-  --ink:#1b2438; --ink-soft:#4a5570; --line:#d8d4c8; --line-soft:#e8e5db;
-  --paper:#fdfcf9; --bg:#eceae3;
-  --accent:#1f4b99; --accent-soft:#e7edf8; --accent-line:#b3c4e4;
-  --gold:#8a6a15; --gold-soft:#fdf6e0; --gold-line:#dcc887;
-  --red:#a02c26; --red-soft:#faeeec; --red-line:#e0b8b4;
-  --green:#2c6b3f; --green-soft:#e9f3ec; --green-line:#a9cdb5;
-  --ui:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --doc:"Times New Roman",Times,serif;
+  /* ── Bảng màu: 6 vai trò, mỗi màu MỘT nghĩa ─────────────────────────────
+     xanh EIU  = khối thương hiệu (dải đầu trang, login, hero)
+     accent    = hành động / liên kết / tương tác
+     gold      = checkpoint cần kiểm
+     đỏ        = LỖI (chỉ lỗi, không dùng cho vùng GV nữa)
+     gv (slate)= vùng giảng viên chấm — trung tính, không "báo động"        */
+  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee;
+  --paper:#ffffff; --bg:#eaf0f5; --surface:#f2f6f9; --surface-hover:#e7eef3;
+  --eiu:#123a6b; --eiu-dark:#0d2c52;
+  --accent:#0693e3; --accent-dark:#0576b8; --accent-soft:#e5f4fd; --accent-line:#8ed1fc; --accent-text:#045a8c;
+  --gold:#9c6a06; --gold-dark:#7a5405; --gold-soft:#fef6e0; --gold-line:#f0c869;
+  --red:#c62828; --red-soft:#fdecec; --red-line:#f0b3ae;
+  --green:#007a52; --green-soft:#e3f9f0; --green-line:#7bdcb5;
+  --gv:#6d5b9c; --gv-dark:#574780; --gv-soft:#f0edf8; --gv-line:#c9bce4;
+  --purple:#9b51e0;
+  --th-q:#dde4e9; --mean-rl:#d8ecfb;
+  --toast-bg:#1c2836;
+  /* gradient cùng-tông EIU (không còn xanh→tím trang trí) */
+  --grad-signature:linear-gradient(135deg, #123a6b 0%, #0f5aa0 100%);
+
+  /* ── ẢNH CAMPUS Ở MÀN ĐĂNG NHẬP ───────────────────────────────────────
+     Đặt file ảnh vào:  assets/login-campus.jpg  (tạo thư mục assets cạnh file này).
+     Muốn đổi tên/đường dẫn: chỉ sửa đúng dòng dưới. Chưa có ảnh → tự dùng nền xanh EIU. */
+  --login-bg:url('assets/login-campus.jpg');
+
+  --grid:rgba(18,58,107,.055);   /* lưới ô ly cho .sheet — sổ tay thí nghiệm */
+
+  --ui:"Be Vietnam Pro",-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --doc:"Times New Roman",Times,serif;                 /* nội dung báo cáo — giữ chất tài liệu khoa học */
+  --display:"Be Vietnam Pro",-apple-system,"Segoe UI",Roboto,sans-serif;
   --math:"Cambria Math","Times New Roman",serif;
+  --radius:20px; --radius-sm:12px; --radius-xs:8px;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.05), 0 1px 1px rgba(0,0,0,.04);
+  --shadow-md:0 6px 20px rgba(0,0,0,.09), 0 1px 3px rgba(0,0,0,.06);
+  --shadow-lg:0 16px 40px rgba(0,0,0,.16), 0 2px 6px rgba(0,0,0,.08);
+}
+
+/* ── DARK MODE: chỉ override GIÁ TRỊ token, không đổi cấu trúc ──────────── */
+:root[data-theme="dark"]{
+  --ink:#e6ecf2; --ink-soft:#9aa7b5; --line:#38434f; --line-soft:#2b3542;
+  --paper:#1a2330; --bg:#111823; --surface:#212c3a; --surface-hover:#283444;
+  --eiu:#1c4e8a; --eiu-dark:#123a6b;
+  --accent:#3aa9ec; --accent-dark:#2b8fd0; --accent-soft:rgba(6,147,227,.16); --accent-line:rgba(58,169,236,.4); --accent-text:#8fcdf3;
+  --gold:#e0b25a; --gold-dark:#c99a3f; --gold-soft:rgba(156,106,6,.20); --gold-line:rgba(224,178,90,.4);
+  --red:#f0857f; --red-soft:rgba(198,40,40,.20); --red-line:rgba(240,133,127,.42);
+  --green:#4dcfa0; --green-soft:rgba(0,122,82,.20); --green-line:rgba(77,207,160,.42);
+  --gv:#b9a9e0; --gv-dark:#a08fd0; --gv-soft:rgba(109,91,156,.22); --gv-line:rgba(185,169,224,.4);
+  --th-q:#2f3d4e; --mean-rl:#243449;
+  --toast-bg:#2a3a4d;
+  --grid:rgba(120,160,210,.07);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3);
+  --shadow-md:0 6px 20px rgba(0,0,0,.42);
+  --shadow-lg:0 16px 40px rgba(0,0,0,.5);
+}
+
+/* PDF xuất ra LUÔN nền sáng như bản in — cô lập khỏi dark mode bằng cách
+   khai báo lại token sáng trên chính host offscreen (không dùng selector con). */
+.pdf-host{
+  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee;
+  --paper:#ffffff; --bg:#ffffff; --surface:#f2f6f9; --surface-hover:#e7eef3;
+  --accent-soft:#e5f4fd; --accent-line:#8ed1fc; --accent-text:#045a8c;
+  --gold:#9c6a06; --gold-soft:#fef6e0; --gold-line:#f0c869;
+  --red:#c62828; --red-soft:#fdecec; --red-line:#f0b3ae;
+  --green:#007a52; --green-soft:#e3f9f0; --green-line:#7bdcb5;
+  --gv:#6d5b9c; --gv-soft:#f0edf8; --gv-line:#c9bce4;
+  --th-q:#dde4e9; --mean-rl:#d8ecfb; --grid:rgba(18,58,107,.055);
+  background:#fff;
 }
 *{box-sizing:border-box;}
-body{margin:0;background:var(--bg);font-family:var(--ui);color:var(--ink);font-size:14px;}
-button{font-family:var(--ui);cursor:pointer;}
-input,textarea,select{font-family:var(--ui);}
+body{margin:0;background:var(--bg);font-family:var(--ui);color:var(--ink);font-size:15px;-webkit-font-smoothing:antialiased;}
+button{font-family:var(--ui);cursor:pointer;transition:background-color .15s ease,box-shadow .15s ease,border-color .15s ease,transform .05s ease;}
+input,textarea,select{font-family:var(--ui);color:var(--ink);}
 .hidden{display:none!important;}
 
-#loginScreen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
-.login-card{background:#fff;border:1px solid var(--line);width:100%;max-width:400px;padding:32px 30px;box-shadow:0 2px 12px rgba(0,0,0,.07);}
-.login-card h1{font-size:17px;margin:0 0 3px;}
-.login-card .sub{font-size:12.5px;color:var(--ink-soft);margin:0 0 22px;}
-.field{margin-bottom:13px;}
-.field label{display:block;font-size:12px;color:var(--ink-soft);margin-bottom:4px;}
-.field input,.field select,.field textarea{width:100%;padding:8px 10px;border:1px solid var(--line);font-size:13.5px;background:#fff;}
-.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);}
-.btn-primary{background:var(--accent);color:#fff;border:none;padding:9px 18px;font-size:13.5px;}
-.btn-primary:hover{background:#17396f;}
-.btn-ghost{background:#fff;color:var(--ink);border:1px solid var(--line);padding:7px 14px;font-size:13px;}
-.btn-ghost:hover{background:#f4f2ec;}
-.btn-gold{background:var(--gold);color:#fff;border:none;padding:9px 18px;font-size:13.5px;}
-.btn-gold:hover{background:#6f5510;}
-.btn-sm{padding:5px 11px;font-size:12px;}
-.login-hint{margin-top:18px;padding:10px 12px;background:#f7f5ee;border:1px solid var(--line-soft);font-size:11.5px;color:var(--ink-soft);line-height:1.75;}
-.login-hint b{color:var(--ink);}
-.err{color:var(--red);font-size:12.5px;margin-top:8px;}
+.top-strip{height:4px;background:var(--grad-signature);}
 
-.topbar{background:#fff;border-bottom:1px solid var(--line);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:52px;position:sticky;top:0;z-index:40;}
-.topbar .brand{font-size:14px;font-weight:600;}
-.topbar .brand span{color:var(--ink-soft);font-weight:400;font-size:12px;margin-left:8px;}
+/* Nền = ảnh campus EIU (full-bleed). Chưa có ảnh → tự rơi về nền xanh EIU. */
+#loginScreen{position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;background:var(--eiu-dark);}
+#loginScreen::before{content:"";position:absolute;inset:0;background:var(--login-bg) center/cover no-repeat;}
+#loginScreen::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,22,42,.28) 0%,rgba(9,22,42,.52) 100%);}
+.login-card{position:relative;z-index:2;background:var(--paper);border-radius:var(--radius);overflow:hidden;width:100%;max-width:400px;box-shadow:var(--shadow-lg);}
+/* Header gọn, nằm trong card sáng — ảnh campus mới là điểm nhấn, card giữ trầm */
+.login-band{background:var(--paper);padding:30px 30px 6px;position:relative;}
+.login-band::after{content:"";position:absolute;left:30px;bottom:0;width:40px;height:3px;background:var(--gold);border-radius:2px;}
+.login-logo{height:34px;width:auto;display:block;margin-bottom:14px;}
+/* Logo có nền trong suốt, chữ navy — trên card tối cần lót nền trắng để đọc rõ */
+:root[data-theme="dark"] .login-logo{background:#fff;padding:6px 10px;border-radius:8px;box-sizing:content-box;}
+.login-card h1{font-family:var(--display);font-size:19px;font-weight:600;margin:0 0 5px;color:var(--ink);letter-spacing:-.01em;}
+.login-card .sub{font-size:12.5px;color:var(--ink-soft);margin:0;}
+.login-body{padding:28px 30px 30px;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:12px;color:var(--ink-soft);margin-bottom:5px;font-weight:500;}
+.field input,.field select,.field textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13.5px;background:var(--paper);transition:border-color .15s ease,box-shadow .15s ease;}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.btn-primary{background:var(--accent);color:#fff;border:none;padding:9px 18px;font-size:13.5px;font-weight:600;border-radius:var(--radius-sm);box-shadow:var(--shadow-sm);}
+.btn-primary:hover{background:var(--accent-dark);box-shadow:var(--shadow-md);}
+.btn-primary:active{transform:translateY(1px);}
+.btn-primary:disabled{background:#aab5bd;box-shadow:none;cursor:not-allowed;}
+.btn-ghost{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:7px 14px;font-size:13px;font-weight:500;border-radius:var(--radius-sm);}
+.btn-ghost:hover{background:var(--surface-hover);border-color:#b7c2ca;}
+.btn-ghost:disabled{color:var(--ink-soft);cursor:not-allowed;}
+.btn-gold{background:var(--gold);color:#fff;border:none;padding:9px 18px;font-size:13.5px;font-weight:600;border-radius:var(--radius-sm);box-shadow:var(--shadow-sm);}
+.btn-gold:hover{background:var(--gold-dark);box-shadow:var(--shadow-md);}
+.btn-gold:disabled{background:#cbb27a;box-shadow:none;cursor:not-allowed;}
+.btn-sm{padding:5px 11px;font-size:12px;}
+.login-hint{margin-top:18px;padding:11px 13px;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius-sm);font-size:11.5px;color:var(--ink-soft);line-height:1.75;}
+.login-hint b{color:var(--ink);}
+.err{color:var(--red);font-size:12.5px;margin-top:9px;}
+
+.topbar{background:var(--paper);border-bottom:1px solid var(--line-soft);padding:0 22px;display:flex;align-items:center;justify-content:space-between;height:54px;position:sticky;top:0;z-index:40;box-shadow:var(--shadow-sm);}
+.topbar .brand{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:-.005em;color:var(--eiu);}
+.topbar .brand span{font-family:var(--ui);color:var(--ink-soft);font-weight:400;font-size:12px;margin-left:8px;}
 .topbar .user{display:flex;align-items:center;gap:14px;font-size:12.5px;color:var(--ink-soft);}
 .topbar .user b{color:var(--ink);font-weight:600;}
-.badge-role{background:var(--accent-soft);color:var(--accent);padding:2px 8px;font-size:11px;border:1px solid var(--accent-line);}
+.badge-role{background:var(--accent-soft);color:var(--accent-text);padding:3px 10px;font-size:11px;font-weight:600;border-radius:999px;border:1px solid var(--accent-line);}
 .badge-role.admin{background:var(--gold-soft);color:var(--gold);border-color:var(--gold-line);}
-.wrap{max-width:1120px;margin:0 auto;padding:22px 20px 60px;}
+.wrap{max-width:1120px;margin:0 auto;padding:26px 20px 60px;}
 .wrap.wide{max-width:1320px;}
 
-.crumbs{font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;}
-.crumbs a{color:var(--accent);cursor:pointer;}
+.crumbs{font-size:12.5px;color:var(--ink-soft);margin-bottom:16px;}
+.crumbs a{color:var(--accent);cursor:pointer;font-weight:500;}
 .crumbs a:hover{text-decoration:underline;}
-.page-title{font-size:19px;margin:0 0 4px;}
-.page-sub{font-size:12.5px;color:var(--ink-soft);margin:0 0 20px;}
+.page-title{font-family:var(--display);font-size:25px;font-weight:600;letter-spacing:-.01em;margin:0 0 12px;padding-bottom:13px;position:relative;color:var(--ink);}
+.page-title::after{content:"";position:absolute;left:0;bottom:0;width:44px;height:4px;background:var(--grad-signature);border-radius:3px;}
+.page-sub{font-size:13px;color:var(--ink-soft);margin:0 0 22px;}
 
-.panel{background:#fff;border:1px solid var(--line);margin-bottom:18px;}
-.panel-head{padding:12px 16px;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
-.panel-head h3{margin:0;font-size:14px;}
+/* ---- Hero / dashboard chào mừng ---- */
+.hero{position:relative;overflow:hidden;background:var(--grad-signature);color:#fff;border-radius:var(--radius);padding:22px 26px;margin-bottom:20px;box-shadow:var(--shadow-md);}
+.hero h1{font-family:var(--display);font-size:23px;font-weight:700;margin:0 0 4px;color:#fff;letter-spacing:-.01em;}
+.hero .hsub{font-size:13px;color:rgba(255,255,255,.86);margin:0;}
+.hero .hmeta{margin-top:13px;display:flex;gap:8px;flex-wrap:wrap;}
+.hchip{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:500;color:#fff;}
+.hchip svg{width:14px;height:14px;flex:0 0 auto;opacity:.92;}
+.hero-art{position:absolute;right:-4px;bottom:-24px;width:158px;height:158px;opacity:.14;pointer-events:none;color:#fff;}
+.hero-art svg{width:100%;height:100%;}
+
+/* icon nằm cạnh chữ trong nút hành động chính */
+.btn-primary,.btn-gold,.btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:7px;}
+.btn-primary svg,.btn-gold svg,.btn-ghost svg{width:15px;height:15px;flex:0 0 auto;}
+
+.panel{background:var(--paper);border:1px solid var(--line-soft);border-radius:var(--radius);margin-bottom:18px;box-shadow:var(--shadow-sm);overflow:hidden;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:var(--surface);}
+.panel-head h3{margin:0;font-size:14px;font-weight:600;}
 .panel-head .note{font-size:11.5px;color:var(--ink-soft);}
-.panel-body{padding:16px;}
+.panel-body{padding:20px;}
 .panel-body.flush{padding:0;}
 
 table.list{width:100%;border-collapse:collapse;font-size:13px;}
-table.list th{background:#f6f4ee;text-align:left;padding:9px 14px;font-size:11.5px;color:var(--ink-soft);font-weight:600;border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.03em;}
-table.list td{padding:11px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle;}
+table.list th{background:var(--surface);text-align:left;padding:10px 16px;font-size:12px;color:var(--ink-soft);font-weight:600;border-bottom:1px solid var(--line-soft);}
+table.list td{padding:12px 16px;border-bottom:1px solid var(--line-soft);vertical-align:middle;}
 table.list tr:last-child td{border-bottom:none;}
-table.list tr.clickable{cursor:pointer;}
-table.list tr.clickable:hover td{background:#f8f7f2;}
+table.list tr.clickable{cursor:pointer;transition:background-color .1s ease;}
+table.list tr.clickable:hover td{background:var(--surface-hover);}
 .muted{color:var(--ink-soft);}
 .tiny{font-size:11.5px;}
 
-.status{display:inline-block;padding:2px 9px;font-size:11.5px;border:1px solid;white-space:nowrap;}
+.status{display:inline-block;padding:3px 11px;font-size:11px;font-weight:600;letter-spacing:.01em;border-radius:999px;border:1px solid;white-space:nowrap;}
 .status.draft{background:var(--gold-soft);color:var(--gold);border-color:var(--gold-line);}
-.status.empty{background:#f2f0ea;color:var(--ink-soft);border-color:var(--line);}
+.status.empty{background:var(--surface);color:var(--ink-soft);border-color:var(--line);}
 .status.submitted{background:var(--green-soft);color:var(--green);border-color:var(--green-line);}
-.status.graded{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line);}
+.status.graded{background:var(--accent-soft);color:var(--accent-text);border-color:var(--accent-line);}
 
-.alert{padding:11px 14px;font-size:12.5px;border:1px solid;margin-bottom:16px;line-height:1.65;}
-.alert.info{background:var(--accent-soft);border-color:var(--accent-line);color:#173a75;}
-.alert.warn{background:var(--gold-soft);border-color:var(--gold-line);color:#6b5210;}
-.alert.ok{background:var(--green-soft);border-color:var(--green-line);color:var(--green);}
-.alert.bad{background:var(--red-soft);border-color:var(--red-line);color:var(--red);}
-.alert.demo{background:#f4f1e8;border-color:var(--line);color:var(--ink-soft);}
+.alert{padding:12px 15px;font-size:12.5px;border:1px solid;border-left-width:4px;border-radius:var(--radius-sm);margin-bottom:16px;line-height:1.65;}
+.alert.info{background:var(--accent-soft);border-color:var(--accent-line);border-left-color:var(--accent);color:var(--accent-text);}
+.alert.warn{background:var(--gold-soft);border-color:var(--gold-line);border-left-color:var(--gold);color:var(--gold-dark);}
+.alert.ok{background:var(--green-soft);border-color:var(--green-line);border-left-color:var(--green);color:var(--green);}
+.alert.bad{background:var(--red-soft);border-color:var(--red-line);border-left-color:var(--red);color:var(--red);}
 
 .actionbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
 .actionbar .spacer{flex:1;}
 
-.admin-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap;}
-.admin-tab{background:none;border:none;padding:9px 16px;font-size:13px;color:var(--ink-soft);border-bottom:2px solid transparent;margin-bottom:-1px;}
-.admin-tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+.admin-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line-soft);margin-bottom:20px;flex-wrap:wrap;}
+.admin-tab{background:none;border:none;padding:10px 16px;font-size:13px;font-weight:500;color:var(--ink-soft);border-bottom:2px solid transparent;margin-bottom:-1px;border-radius:var(--radius-xs) var(--radius-xs) 0 0;}
+.admin-tab:hover{background:var(--surface-hover);color:var(--ink);}
+.admin-tab.active{color:var(--accent-text);border-bottom-color:var(--accent);font-weight:600;background:var(--accent-soft);}
 
-.doc-toolbar{position:sticky;top:52px;z-index:30;background:#f4f2ea;border:1px solid var(--line);margin-bottom:16px;}
-.pal-tabs{display:flex;border-bottom:1px solid var(--line);flex-wrap:wrap;}
-.pal-tab{font-size:11.5px;padding:6px 10px;border:none;border-right:1px solid var(--line);background:#e9e6dc;color:var(--ink-soft);}
-.pal-tab.active{background:#fff;color:var(--ink);font-weight:600;}
-.pal-body{max-height:100px;overflow-y:auto;padding:7px 8px;background:#faf9f4;}
+.doc-toolbar{position:sticky;top:54px;z-index:30;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius-sm);margin-bottom:16px;overflow:hidden;box-shadow:var(--shadow-sm);}
+.pal-tabs{display:flex;border-bottom:1px solid var(--line-soft);flex-wrap:wrap;}
+.pal-tab{font-size:11.5px;padding:6px 10px;border:none;border-right:1px solid var(--line-soft);background:var(--surface-hover);color:var(--ink-soft);}
+.pal-tab.active{background:var(--paper);color:var(--ink);font-weight:600;}
+.pal-body{max-height:100px;overflow-y:auto;padding:7px 8px;background:var(--surface);}
 .pal-grid{display:none;flex-wrap:wrap;gap:4px;}
 .pal-grid.active{display:flex;}
-.pal-grid button{font-family:var(--math);font-size:15px;min-width:34px;height:30px;padding:0 6px;border:1px solid var(--line);background:#fff;color:var(--ink);line-height:1;}
+.pal-grid button{font-family:var(--math);font-size:15px;min-width:34px;height:30px;padding:0 6px;border:1px solid var(--line-soft);border-radius:var(--radius-xs);background:var(--paper);color:var(--ink);line-height:1;}
 .pal-grid button:hover{background:var(--accent-soft);border-color:var(--accent);}
-.pal-note{font-size:11px;color:var(--ink-soft);padding:5px 9px;background:#efece2;border-top:1px solid var(--line);}
+.pal-note{font-size:11px;color:var(--ink-soft);padding:6px 9px;background:var(--bg);border-top:1px solid var(--line-soft);}
 
-.sheet{background:var(--paper);border:1px solid var(--line);padding:34px 40px 44px;font-family:var(--doc);}
+.sheet{
+  /* Signature: nền lưới ô ly như trang sổ tay thí nghiệm (rất nhạt, 24px).
+     Các ô nhập/bảng/khối văn bản đều có nền riêng nên chỉ thấy lưới ở lề & khe. */
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 -1px / 100% 24px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) -1px 0 / 24px 100%,
+    var(--paper);
+  border:1px solid var(--line);border-radius:var(--radius);padding:34px 40px 44px;
+  font-family:var(--doc);box-shadow:var(--shadow-md);   /* nổi hơn .panel (shadow-sm) để mắt biết đâu là trọng tâm */
+}
 .sheet .dtitle{text-align:center;font-family:var(--ui);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin:0 0 5px;}
 .sheet .dhead{text-align:center;font-size:20px;font-weight:700;margin:0 0 3px;}
 .sheet .dsub{text-align:center;font-size:13.5px;font-style:italic;color:var(--ink-soft);margin:0 0 22px;}
 
 table.info{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:13.5px;}
-table.info td{border:1px solid var(--line);padding:6px 10px;vertical-align:top;}
-table.info .lb{color:var(--ink-soft);width:172px;font-family:var(--ui);font-size:12px;}
+table.info td{border:1px solid var(--line-soft);padding:6px 10px;vertical-align:top;}
+table.info .lb{color:var(--ink-soft);width:172px;font-family:var(--ui);font-size:13px;}
 table.info input{width:100%;border:none;background:transparent;border-bottom:1px dotted var(--line);font-family:var(--doc);font-size:13.5px;padding:3px 0;}
 table.info input:focus{outline:none;border-bottom:1px solid var(--accent);}
-.gv-cell{background:var(--red-soft);width:236px;}
-.gv-label{font-family:var(--ui);font-size:10.5px;color:var(--red);font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:5px;}
-.gv-area{min-height:104px;border:1px solid #e5cfcb;background:#fff;padding:6px 8px;font-family:var(--doc);font-size:13px;line-height:1.6;}
-.gv-area:focus{outline:none;border-color:var(--red);}
+.gv-cell{background:var(--gv-soft);width:236px;}
+.gv-label{font-family:var(--ui);font-size:12px;color:var(--gv-dark);font-weight:700;margin-bottom:5px;}
+.gv-area{min-height:104px;border:1px solid var(--gv-line);border-radius:var(--radius-xs);background:var(--paper);padding:6px 8px;font-family:var(--doc);font-size:13px;line-height:1.6;}
+.gv-area:focus{outline:none;border-color:var(--gv);box-shadow:0 0 0 3px var(--gv-soft);}
 .name-warn{font-family:var(--ui);font-size:10.5px;color:var(--red);margin-top:3px;display:block;}
 
 .sec{margin-bottom:30px;}
@@ -141,127 +257,219 @@ table.info input:focus{outline:none;border-bottom:1px solid var(--accent);}
 .sub-title{font-size:14px;font-weight:700;margin:22px 0 9px;}
 .subsub{font-size:13px;font-weight:700;font-style:italic;color:var(--ink-soft);margin:19px 0 8px;}
 
-.rich{width:100%;border:1px solid var(--line-soft);background:#fffefb;font-family:var(--doc);font-size:13.5px;line-height:2;padding:10px 12px;color:var(--ink);}
-.rich:focus{outline:none;border-color:var(--accent);background:#fff;}
+.rich{width:100%;border:1px solid var(--line-soft);border-radius:var(--radius-xs);background:var(--paper);font-family:var(--doc);font-size:13.5px;line-height:2;padding:10px 12px;color:var(--ink);}
+.rich:focus{outline:none;border-color:var(--accent);background:var(--paper);}
 .rich.task{min-height:120px;}
 .rich.work{min-height:110px;}
-.work-label{font-family:var(--ui);font-size:11.5px;color:var(--ink-soft);font-style:italic;margin:0 0 5px;}
-.inline-mf{display:inline-block;vertical-align:-4px;min-width:24px;border:1px solid var(--line);background:#fff;padding:1px 6px;margin:0 2px;}
+.work-label{font-family:var(--ui);font-size:13px;color:var(--ink-soft);font-style:italic;margin:0 0 5px;}
+.inline-mf{display:inline-block;vertical-align:-4px;min-width:24px;border:1px solid var(--line);background:var(--paper);padding:1px 6px;margin:0 2px;border-radius:6px;}
 
 .mat-tabs{display:flex;gap:6px;margin-bottom:14px;}
-.mat-tab{font-family:var(--ui);font-size:12.5px;padding:7px 15px;border:1px solid var(--line);background:#f2f0e8;color:var(--ink-soft);border-bottom:none;}
+.mat-tab{font-family:var(--ui);font-size:12.5px;padding:7px 15px;border:1px solid var(--line-soft);border-radius:var(--radius-xs) var(--radius-xs) 0 0;background:var(--surface);color:var(--ink-soft);border-bottom:none;}
 .mat-tab.active{background:var(--paper);color:var(--ink);font-weight:600;border-color:var(--ink-soft);}
 .mat-panel{display:none;border-top:1px solid var(--ink-soft);padding-top:16px;}
 .mat-panel.active{display:block;}
 
-.instr{font-family:var(--ui);font-size:12px;color:var(--ink-soft);line-height:1.9;margin-bottom:12px;}
-.instr input{width:66px;border:none;border-bottom:1px dotted var(--line);background:transparent;font-family:var(--doc);font-size:12.5px;padding:2px 4px;text-align:center;color:var(--ink);}
+.instr{font-family:var(--ui);font-size:13px;color:var(--ink-soft);line-height:1.9;margin-bottom:12px;}
+.instr input{width:66px;border:none;border-bottom:1px dotted var(--line);background:transparent;font-family:var(--doc);font-size:13px;padding:2px 4px;text-align:center;color:var(--ink);}
 .instr input:focus{outline:none;border-bottom:1px solid var(--accent);}
 
-.tscroll{overflow-x:auto;margin-bottom:8px;}
-table.data{width:100%;min-width:760px;border-collapse:collapse;font-size:12px;}
-table.data th,table.data td{border:1px solid var(--line);padding:5px 3px;text-align:center;}
-table.data th{background:#efece2;font-family:var(--ui);font-weight:600;font-size:10.5px;}
-table.data th.q{background:#e5e1d2;}
-table.data .rl{background:#f5f3ea;font-family:var(--ui);font-weight:600;width:58px;font-size:11px;}
-table.data input{width:100%;min-width:44px;border:none;background:transparent;text-align:center;font-family:var(--doc);font-size:12.5px;padding:3px 0;}
+.tscroll{overflow-x:auto;margin-bottom:8px;border-radius:var(--radius-xs);}
+table.data{width:100%;min-width:760px;border-collapse:collapse;font-size:13px;}
+table.data th,table.data td{border:1px solid var(--line-soft);padding:5px 3px;text-align:center;}
+table.data th{background:var(--surface);font-family:var(--ui);font-weight:600;font-size:12px;}
+table.data th.q{background:var(--th-q);}
+table.data .rl{background:var(--surface);font-family:var(--ui);font-weight:600;width:58px;font-size:12px;}
+table.data input{width:100%;min-width:44px;border:none;background:transparent;text-align:center;font-family:var(--doc);font-size:13px;padding:3px 0;}
 table.data input:focus{outline:none;background:var(--accent-soft);}
-table.data td.dc{background:#fbf6ee;}
+table.data td.dc{background:var(--gold-soft);}
 table.data tr.mean td{background:var(--accent-soft);}
-table.data tr.mean .rl{background:#d5deef;}
+table.data tr.mean .rl{background:var(--mean-rl);}
 
-.cpbox{border:1px solid var(--gold-line);background:var(--gold-soft);padding:11px 14px;margin:10px 0 22px;}
-.cptitle{font-family:var(--ui);font-size:10.5px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;margin-bottom:9px;}
+.cpbox{border:1px solid var(--gold-line);border-radius:var(--radius-sm);background:var(--gold-soft);padding:11px 14px;margin:10px 0 22px;}
+.cptitle{font-family:var(--ui);font-size:11.5px;font-weight:700;color:var(--gold-dark);margin-bottom:9px;}
 .cpgrid{display:flex;flex-wrap:wrap;gap:8px 16px;}
 .cpitem{display:flex;align-items:center;gap:6px;flex:1 1 240px;}
 .cpitem label{font-family:var(--math);font-size:13.5px;min-width:46px;flex:0 0 auto;}
-.cpf{flex:1 1 auto;min-height:29px;border:1px solid var(--gold-line);background:#fff;padding:4px 8px;font-size:14px;}
+.cpf{flex:1 1 auto;min-height:29px;border:1px solid var(--gold-line);border-radius:var(--radius-xs);background:var(--paper);padding:4px 8px;font-size:14px;}
 .cpf:focus-within{border-color:var(--gold);}
-.cpu{width:80px;flex:0 0 auto;border:1px dashed var(--gold-line);background:#fff;font-family:var(--math);font-size:12px;padding:5px 6px;color:var(--ink-soft);text-align:center;}
+.cpu{width:80px;flex:0 0 auto;border:1px dashed var(--gold-line);border-radius:var(--radius-xs);background:var(--paper);font-family:var(--math);font-size:12px;padding:5px 6px;color:var(--ink-soft);text-align:center;}
 .cpu:focus{outline:none;border-color:var(--gold);border-style:solid;color:var(--ink);}
 
 /* Ô đối chiếu — chỉ hiện khi GV chấm */
-.calcbox{flex:0 0 auto;display:flex;align-items:center;gap:5px;background:var(--accent-soft);border:1px solid var(--accent-line);padding:4px 9px;font-family:var(--math);font-size:12.5px;color:#173a75;white-space:nowrap;}
-.calcbox .tagc{font-family:var(--ui);font-size:9.5px;font-weight:700;letter-spacing:.04em;color:var(--accent);text-transform:uppercase;}
+.calcbox{flex:0 0 auto;display:flex;align-items:center;gap:5px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--radius-xs);padding:4px 9px;font-family:var(--math);font-size:12.5px;color:var(--accent-text);white-space:nowrap;}
+.calcbox .tagc{font-family:var(--ui);font-size:11px;font-weight:700;color:var(--accent-text);}
 .cpgrid.grading .cpitem{flex:1 1 100%;}
 
-.resbox{border:1.5px solid var(--ink);background:#fffdf5;padding:14px 16px;margin-top:12px;}
+.resbox{border:1.5px solid var(--gold-line);border-radius:var(--radius-sm);background:var(--gold-soft);padding:14px 16px;margin-top:12px;}
 .resline{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
 .resline:last-child{margin-bottom:0;}
 .resline .rt{font-family:var(--math);font-size:14px;font-weight:700;min-width:124px;}
-.resline .cpf{flex:1 1 190px;min-height:31px;border-color:var(--line);}
-.resline .cpu{border-color:var(--line);width:94px;}
+.resline .cpf{flex:1 1 190px;min-height:31px;border-color:var(--gold-line);}
+.resline .cpu{border-color:var(--gold-line);width:94px;}
 
-.hint{font-family:var(--ui);font-size:11.5px;color:var(--ink-soft);font-style:italic;margin:4px 0 13px;}
+.ol{background-image:linear-gradient(currentColor,currentColor);background-size:100% 1px;background-repeat:no-repeat;background-position:top;padding-top:1.5px;}
+
+/* Phân số thật (LabUtils.frac) — tử số/mẫu số xếp chồng, gạch ngang ở giữa,
+   dùng trong văn bản hướng dẫn công thức thay cho viết liền bằng dấu "/".
+   vertical-align:middle để gạch phân số luôn canh giữa các ký hiệu đứng cạnh
+   nó ("=", "+", "Σ", ...) — trước dùng -0.4em (cố định) khiến các ký hiệu đó
+   luôn bị lệch xuống thấp so với phân số ở MỌI bài (đã kiểm tra lại Bài 1-5
+   và 6A/6B, lỗi giống hệt nhau vì cùng dùng chung .mfrac này); middle sửa
+   đúng gốc, áp dụng chung cho toàn hệ thống thay vì override riêng lẻ. */
+.mfrac{display:inline-block;vertical-align:middle;line-height:1.15;margin:0 4px;text-align:center;}
+.mfrac .mfrac-n{display:block;border-bottom:1.2px solid currentColor;padding:0 3px 1px;}
+.mfrac .mfrac-d{display:block;padding:5px 3px 0;}
+.mrow{display:inline-block;}
+
+/* Dòng công thức đứng riêng (không nằm trong .hint) — dùng khi 1 dòng có
+   nhiều phân số/công thức cần đọc rõ, giống cách trình bày công thức trong
+   tài liệu Word gốc (chữ đứng, không nghiêng, cỡ chữ lớn hơn .hint, khoảng
+   cách giữa các cụm công thức rộng hơn mặc định của .mfrac). Dùng cho khối
+   công thức đứng thành đoạn riêng (Bài 6A/6B). */
+.formula-line{font-family:var(--math);font-style:normal;font-size:14px;color:var(--ink);line-height:2.4;margin:8px 0 14px;}
+.formula-line .mfrac{margin:0 8px;}
+
+/* Khối công thức đứng riêng NẰM TRONG .work-label/.hint (Bài 1-5) — label vẫn
+   nghiêng/xám như cũ, chỉ riêng khối công thức (đặt trong <span class="mformula">,
+   thường sau <br>) đứng thẳng/đen giống .formula-line, để khớp cách trình bày
+   công thức trong tài liệu Word gốc. */
+.mformula{font-family:var(--math);font-style:normal;font-size:13.5px;color:var(--ink);}
+.mformula .mfrac{margin:0 8px;}
+
+.hint{font-family:var(--ui);font-size:12.5px;color:var(--ink-soft);font-style:italic;margin:4px 0 13px;}
 .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-soft);margin-bottom:14px;}
 .legend span{display:flex;align-items:center;gap:5px;}
-.legend i{width:12px;height:12px;display:inline-block;border:1px solid;}
+.legend i{width:12px;height:12px;display:inline-block;border:1px solid;border-radius:5px;}
 
 /* ---- Real-time presence ---- */
-.rt-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);padding:9px 13px;margin-bottom:14px;}
+.rt-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:14px;box-shadow:var(--shadow-sm);}
 .rt-bar .rt-label{font-size:11.5px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;}
 .rt-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:rtpulse 1.4s infinite;}
 @keyframes rtpulse{0%,100%{opacity:1;}50%{opacity:.25;}}
 .rt-chips{display:flex;gap:7px;flex-wrap:wrap;}
-.rt-chip{display:flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent-line);padding:3px 10px;font-size:11.5px;color:#173a75;}
-.rt-chip.me{background:#fff;border-style:dashed;color:var(--ink-soft);}
+.rt-chip{display:flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:999px;padding:3px 11px;font-size:11.5px;color:var(--accent-text);}
+.rt-chip.me{background:var(--paper);border-style:dashed;color:var(--ink-soft);}
 .rt-pdot{width:7px;height:7px;border-radius:50%;}
 input.sync-flash,[contenteditable].sync-flash,.mf.sync-flash{background:var(--green-soft)!important;transition:background .6s;}
 
-#fabInsert{position:fixed;right:18px;bottom:18px;z-index:35;background:var(--accent);color:#fff;border:none;padding:9px 15px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.22);}
-#fabInsert:hover{background:#17396f;}
+#fabInsert{position:fixed;right:18px;bottom:18px;z-index:35;background:var(--accent);color:#fff;border:none;padding:10px 16px;font-size:12.5px;font-weight:600;border-radius:999px;box-shadow:var(--shadow-lg);}
+#fabInsert:hover{background:var(--accent-dark);}
 
 /* Thanh chấm điểm cố định */
-.gradebar{position:sticky;bottom:0;z-index:36;background:#fff;border:1px solid var(--line);border-top:2px solid var(--accent);padding:12px 16px;margin-top:18px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;box-shadow:0 -2px 10px rgba(0,0,0,.07);}
+.gradebar{position:sticky;bottom:0;z-index:36;background:var(--paper);border:1px solid var(--line-soft);border-top:2px solid var(--accent);border-radius:var(--radius) var(--radius) 0 0;padding:14px 18px;margin-top:18px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;box-shadow:0 -6px 20px rgba(0,0,0,.08);}
 .gradebar .gfield{flex:0 0 auto;}
 .gradebar .gfield label{display:block;font-size:11px;color:var(--ink-soft);margin-bottom:4px;}
-.gradebar .score-in{width:110px;padding:8px 10px;border:1px solid var(--line);font-size:15px;text-align:center;font-weight:600;}
-.gradebar .note-in{flex:1 1 300px;padding:8px 10px;border:1px solid var(--line);font-size:13px;min-height:38px;font-family:var(--ui);}
+.gradebar .score-in{width:110px;padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-sm);font-size:15px;text-align:center;font-weight:600;}
+.gradebar .note-in{flex:1 1 300px;padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;min-height:38px;font-family:var(--ui);}
 .gradebar .spacer{flex:1;}
 
-.modal-bg{position:fixed;inset:0;background:rgba(20,25,38,.42);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;}
-.modal{background:#fff;border:1px solid var(--line);width:100%;max-width:620px;box-shadow:0 6px 24px rgba(0,0,0,.2);}
-.modal-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:center;}
-.modal-head h3{margin:0;font-size:14.5px;}
-.modal-head button{background:none;border:none;font-size:20px;color:var(--ink-soft);line-height:1;}
-.modal-body{padding:18px;}
-.modal-foot{padding:12px 18px;border-top:1px solid var(--line-soft);display:flex;justify-content:flex-end;gap:9px;}
-.kv{display:flex;gap:10px;font-size:13px;padding:7px 0;border-bottom:1px solid var(--line-soft);}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;backdrop-filter:blur(1px);}
+.modal{background:var(--paper);border-radius:var(--radius);width:100%;max-width:620px;box-shadow:var(--shadow-lg);overflow:hidden;}
+.modal-head{padding:16px 22px;border-bottom:1px solid var(--line-soft);background:var(--surface);display:flex;justify-content:space-between;align-items:center;}
+.modal-head h3{margin:0;font-size:14.5px;font-weight:600;font-family:var(--display);}
+.modal-head button{background:none;border:none;font-size:20px;color:var(--ink-soft);line-height:1;border-radius:var(--radius-xs);padding:2px 6px;}
+.modal-head button:hover{background:var(--line-soft);color:var(--ink);}
+.modal-body{padding:22px;}
+.modal-foot{padding:14px 22px;border-top:1px solid var(--line-soft);background:var(--surface);display:flex;justify-content:flex-end;gap:9px;}
+.kv{display:flex;gap:10px;font-size:13px;padding:8px 0;border-bottom:1px solid var(--line-soft);}
 .kv .k{color:var(--ink-soft);min-width:170px;}
 .kv:last-child{border-bottom:none;}
 .form-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
 .form-row .field{flex:1 1 180px;margin-bottom:0;}
+
+/* ---- Thông báo trạng thái (đang tải / đã lưu / lỗi) ---- */
+#toastHost{position:fixed;right:20px;bottom:20px;z-index:80;display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
+.toast{display:flex;align-items:center;gap:10px;background:var(--toast-bg);color:#fff;padding:11px 18px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;box-shadow:var(--shadow-lg);min-width:220px;max-width:380px;animation:toastIn .18s ease;}
+.toast.success{background:var(--green);}
+.toast.error{background:var(--red);}
+.toast .tspin{width:13px;height:13px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:tspin .7s linear infinite;flex:0 0 auto;}
+.toast .ticon{flex:0 0 auto;font-size:13px;line-height:1;}
+@keyframes tspin{to{transform:rotate(360deg);}}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+
+/* ---- Overlay chặn thao tác khi đang xử lý toàn trang ---- */
+.page-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:60px 20px;color:var(--ink-soft);font-size:13px;}
+.page-loading .tspin-lg{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:tspin .7s linear infinite;}
+
+/* ---- Nút chuyển giao diện Sáng / Tối ---- */
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);cursor:pointer;flex:0 0 auto;padding:0;}
+.theme-toggle:hover{background:var(--surface-hover);color:var(--ink);border-color:var(--accent-line);}
+.theme-toggle svg{width:17px;height:17px;}
+.theme-toggle .icon-moon{display:none;}
+:root[data-theme="dark"] .theme-toggle .icon-sun{display:none;}
+:root[data-theme="dark"] .theme-toggle .icon-moon{display:inline;}
+.login-theme{position:absolute;top:18px;right:18px;z-index:3;background:rgba(255,255,255,.92);border-color:rgba(255,255,255,.6);color:#334;}
+:root[data-theme="dark"] .login-theme{background:rgba(28,38,53,.88);border-color:rgba(255,255,255,.22);color:#e6ecf2;}
+
+/* ---- Responsive: điện thoại (SV hay dùng) ---- */
+@media (max-width:640px){
+  .wrap{padding:18px 14px 48px;}
+  .topbar{height:auto;padding:9px 14px;flex-wrap:wrap;gap:8px;}
+  .topbar .brand{font-size:14px;}
+  .topbar .brand span{display:block;margin-left:0;margin-top:2px;}
+  .topbar .user{gap:10px;font-size:12px;flex-wrap:wrap;}
+  .page-title{font-size:21px;}
+  .page-sub{font-size:12.5px;}
+  .sheet{padding:22px 15px 30px;border-radius:var(--radius-sm);}
+  .panel-body{padding:16px;}
+  .panel-head{padding:12px 15px;}
+  .actionbar{gap:8px;}
+  .actionbar .btn-gold,.actionbar .btn-primary{flex:1 1 100%;}
+  .cpitem{flex:1 1 100%;}
+  .gradebar{flex-direction:column;align-items:stretch;gap:10px;}
+  .gradebar .gfield{flex:1 1 auto;}
+  .gradebar .score-in,.gradebar .note-in{width:100%;}
+  .modal-bg{padding:16px 10px;}
+  #fabInsert{right:12px;bottom:12px;padding:9px 14px;font-size:12px;}
+  .doc-toolbar{top:0;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms!important;transition-duration:.001ms!important;}
+}
 </style>
 </head>
 <body>
 
+<div class="top-strip"></div>
+
 <div id="loginScreen">
+  <button class="theme-toggle login-theme" onclick="toggleTheme()" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
   <div class="login-card">
-    <h1>Hệ thống Báo cáo Thí nghiệm Vật lý</h1>
-    <p class="sub">Bộ môn Vật lý — Khoa Giáo dục Đại cương — EIU</p>
-    <div class="field"><label>Tài khoản</label><input id="liUser" placeholder="MSSV hoặc tài khoản GV"></div>
-    <div class="field"><label>Mật khẩu</label><input id="liPass" type="password" placeholder="••••••"></div>
-    <button class="btn-primary" style="width:100%;" onclick="doLogin()">Đăng nhập</button>
-    <div id="liErr" class="err hidden"></div>
-    <div class="login-hint">
-      <b>Tài khoản demo</b><br>
-      SV <b>2211001</b> / <b>123</b> — Nhóm 01<br>
-      SV <b>2211002</b> / <b>123</b> — Nhóm 01 (cùng nhóm với 2211001)<br>
-      GV <b>gv.tanha</b> / <b>123</b><br><br>
-      <b>Test cùng sửa 1 báo cáo (real-time):</b> mở trang này ở 2 tab khác nhau, đăng nhập <b>2211001</b> ở tab 1 và <b>2211002</b> ở tab 2, cùng vào Bài 1 — mọi thay đổi sẽ đồng bộ trực tiếp giữa 2 tab.
+    <div class="login-band">
+      <img class="login-logo" src="data:image/png;base64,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" alt="EIU">
+      <h1>Báo cáo Thí nghiệm Vật lý</h1>
+      <p class="sub">Bộ môn Vật lý, Khoa Giáo dục Đại cương</p>
+    </div>
+    <div class="login-body">
+      <div class="field"><label>Tài khoản</label><input id="liUser" placeholder="Tài khoản đăng nhập"></div>
+      <div class="field"><label>Mật khẩu</label><input id="liPass" type="password" placeholder="••••••"></div>
+      <button class="btn-primary" style="width:100%;" onclick="doLogin()">Đăng nhập</button>
+      <div id="liErr" class="err hidden"></div>
+      <div class="login-hint">
+        Sinh viên đăng nhập bằng tài khoản do giảng viên cấp. Liên hệ giảng viên phụ trách nếu quên mật khẩu hoặc chưa có tài khoản.
+      </div>
     </div>
   </div>
 </div>
 
 <div id="app" class="hidden">
+  <div class="top-strip"></div>
   <div class="topbar">
-    <div style="display:flex;align-items:center;gap:14px;">
-      <div class="brand">Báo cáo Thí nghiệm Vật lý <span>EIU — Bộ môn Vật lý</span></div>
-      <button class="btn-ghost btn-sm" id="tbHome" onclick="goHome()">🏠 Trang chủ</button>
+    <div style="display:flex;align-items:center;gap:16px;">
+      <div class="brand">Báo cáo Thí nghiệm Vật lý <span>EIU · Bộ môn Vật lý</span></div>
+      <button class="btn-ghost btn-sm" id="tbHome" onclick="goHome()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Trang chủ</button>
     </div>
     <div class="user">
       <span id="tbUser"></span><span id="tbRole" class="badge-role"></span>
-      <button class="btn-ghost btn-sm" onclick="doLogout()">Đăng xuất</button>
+      <button class="theme-toggle" onclick="toggleTheme()" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="btn-ghost btn-sm" onclick="doLogout()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17 5 12l5-5"/><path d="M5 12h12"/></svg>Đăng xuất</button>
     </div>
   </div>
   <div class="wrap" id="mainView"></div>
@@ -269,10 +477,16 @@ input.sync-flash,[contenteditable].sync-flash,.mf.sync-flash{background:var(--gr
 
 <button id="fabInsert" class="hidden" onclick="insertInlineFormula()">+ Chèn ô công thức tại con trỏ</button>
 <div id="modalHost"></div>
+<div id="toastHost"></div>
+
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathquill/0.10.1/mathquill.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 /* ===================================================================
    DỮ LIỆU DEMO (in-memory). Bản thật: Google Sheets qua Apps Script.
@@ -292,30 +506,51 @@ var DB={
       {no:4,title:'Định luật va chạm trên đệm không khí',hasTemplate:false},
       {no:5,title:'Đo độ nhớt với nhớt kế bi rơi',hasTemplate:false}
     ],
-    PHYS100:emptyLabs(),PHYS102:emptyLabs(),PHYS103:emptyLabs()
+    /* PHYS102: mỗi môn luôn nộp cuối kỳ đúng 5 bài (nút "Nộp báo cáo cuối kỳ"
+       dùng chung 1 văn bản "5 bài" cho mọi môn) nên khai đủ 5 chỗ ngay từ đầu,
+       theo đúng thứ tự 5 bài Vật lý II trong tài liệu hướng dẫn gốc — 2 bài đầu
+       (6A, 6B) đã có module thật. Khi viết xong bài mới chỉ cần thêm file JS
+       + registerLabModule() đúng labNo dưới đây, KHÔNG cần sửa lại mảng này
+       nữa. */
+    PHYS102:[
+      {no:6,title:'Cầu dây Wheatstone (Bài 6A) — Đo điện trở',hasTemplate:true},
+      {no:7,title:'Cầu dây Wheatstone (Bài 6B) — Điện trở suất dây dẫn',hasTemplate:true},
+      {no:8,title:'Điện dung của quả cầu kim loại (Bài 7)',hasTemplate:true},
+      {no:9,title:'Mạch cầu đo R, L, C (Bài 8A)',hasTemplate:true},
+      {no:10,title:'Mạch cầu đo R, L, C (Bài 8B)',hasTemplate:true}
+    ],
+    /* PHYS100: khai đủ 5 chỗ như PHYS102 ở trên — Bài 1, 2 dùng lại nội dung
+       Bài 1/2 của PHYS101 (registerLabModule('PHYS100',1/2,...) trong
+       Bai1-HangSoCoBan.js/Bai2-GiaTocTrongTruong.js), Bài 3 dùng lại nội dung
+       Bài 4 của PHYS101 — Định luật va chạm trên đệm không khí, cùng 1 bài
+       (registerLabModule('PHYS100',3,...) trong Bai4-VaChamDemKhong.js), Bài 4
+       là Bài 6A+6B của PHYS102 ghép lại thành 2 tab
+       (Bai4-CauDayWheatstoneGop.js), Bài 5 là Bài 8A+8B của PHYS102 ghép lại
+       thành 3 tab (Bai5-MachCauRLCGop.js). */
+    PHYS100:[
+      {no:1,title:'Đo các hằng số cơ bản: chiều dài, khối lượng',hasTemplate:true},
+      {no:2,title:'Đo gia tốc trọng trường bằng con lắc thuận nghịch',hasTemplate:true},
+      {no:3,title:'Định luật va chạm trên đệm không khí',hasTemplate:true},
+      {no:4,title:'Cầu dây Wheatstone (Bài 4) — Đo điện trở & điện trở suất dây dẫn',hasTemplate:true},
+      {no:5,title:'Mạch cầu đo R, L, C (Bài 5)',hasTemplate:true}
+    ],
+    /* PHYS103: khai đủ 5 chỗ như PHYS102 — theo đúng thứ tự 5 bài Vật lý III
+       trong tài liệu "PHYSICS III Guidelines for experiment's reports" (Bài
+       9, 10A, 10B, 11, 12). Bài 9 đã có module thật (labNo 9); 10A/10B dùng
+       chung 1 labNo lẻ/chẵn kiểu 6A/6B để tránh trùng, còn lại là placeholder
+       chờ làm. */
+    PHYS103:[
+      {no:9,title:'Định luật Stefan-Boltzmann về bức xạ nhiệt (Bài 9)',hasTemplate:true},
+      {no:10,title:'Định luật về thấu kính (Bài 10A) — Thấu kính hội tụ',hasTemplate:true},
+      {no:11,title:'Định luật về thấu kính (Bài 10B) — Thấu kính phân kỳ',hasTemplate:true},
+      {no:12,title:'Đo điện tích riêng của điện tử e/m (Bài 11)',hasTemplate:true},
+      {no:13,title:'Giao thoa ánh sáng (Bài 12)',hasTemplate:true}
+    ]
   },
-  classes:[
-    {id:'C1',name:'PHYS101.1',course:'PHYS101',schedule:'Thứ 3, tiết 7–9'},
-    {id:'C2',name:'PHYS101.2',course:'PHYS101',schedule:'Thứ 5, tiết 1–3'}
-  ],
-  groups:[
-    {id:'G01',classId:'C1',course:'PHYS101',name:'Nhóm 01',session:'Thứ 3, tiết 7–9'},
-    {id:'G02',classId:'C1',course:'PHYS101',name:'Nhóm 02',session:'Thứ 3, tiết 7–9'},
-    {id:'G03',classId:'C2',course:'PHYS101',name:'Nhóm 01',session:'Thứ 5, tiết 1–3'}
-  ],
-  users:[
-    {id:'2211001',pass:'123',name:'Nguyễn Ngọc Thanh Hương',email:'huong.nguyen@student.eiu.edu.vn',role:'student',groupId:'G01'},
-    {id:'2211002',pass:'123',name:'Phạm Quốc Thống',email:'thong.pham@student.eiu.edu.vn',role:'student',groupId:'G01'},
-    {id:'2211003',pass:'123',name:'Trần Vĩ Khang',email:'khang.tran@student.eiu.edu.vn',role:'student',groupId:'G01'},
-    {id:'2211004',pass:'123',name:'Nguyễn Anh Kiệt',email:'kiet.nguyen@student.eiu.edu.vn',role:'student',groupId:'G02'},
-    {id:'2211005',pass:'123',name:'Lê Thị Mỹ Duyên',email:'duyen.le@student.eiu.edu.vn',role:'student',groupId:'G02'},
-    {id:'2211006',pass:'123',name:'Võ Thành Long',email:'long.vo@student.eiu.edu.vn',role:'student',groupId:null},
-    {id:'gv.tanha',pass:'123',name:'GV. Tấn Hà',role:'admin',groupId:null}
-  ],
-  reports:[
-    {groupId:'G01',course:'PHYS101',lab:1,status:'draft',data:null,lastEditBy:'2211002',lastEditAt:'2026-08-12T14:32:00',submittedAt:null,grade:null},
-    {groupId:'G02',course:'PHYS101',lab:1,status:'submitted',data:sampleData(),lastEditBy:'2211004',lastEditAt:'2026-08-10T09:15:00',submittedAt:'2026-08-10T09:20:00',grade:null}
-  ]
+  classes:[],   // nạp từ Sheet qua loadBootstrap() sau khi đăng nhập
+  groups:[],    // nạp từ Sheet qua loadBootstrap() sau khi đăng nhập
+  users:[],     // nạp từ Sheet qua loadBootstrap() sau khi đăng nhập
+  reports:[]    // nạp từ Sheet qua loadBootstrap() sau khi đăng nhập (chỉ trạng thái, chưa gồm nội dung — xem Đợt 2)
 };
 function emptyLabs(){var a=[];for(var i=1;i<=5;i++)a.push({no:i,title:'(chưa cấu hình)',hasTemplate:false});return a;}
 function sampleData(){
@@ -357,7 +592,7 @@ function sampleData(){
   }};
 }
 
-var S={user:null,course:null,lab:null,adminTab:'submissions',gradeCtx:null,classTab:'C1'};
+var S={user:null,course:null,lab:null,adminTab:'submissions',gradeCtx:null,classTab:'C1',subCourse:null,subClass:null};
 
 /* =====================================================================
    ĐIỂM RÁP NỐI MODULE BÀI THÍ NGHIỆM
@@ -387,6 +622,33 @@ var LAB_MODULES={};
 function registerLabModule(course,labNo,module){ LAB_MODULES[course+'-'+labNo]=module; }
 function getLabModule(course,labNo){ return LAB_MODULES[course+'-'+labNo]; }
 
+/* labsForCourse: danh sách bài của 1 môn dùng để hiển thị (trang "Danh sách
+   bài", trang admin "Template", nộp cả kỳ...) — gộp DB.labs[course] (khai báo
+   tay, dùng để giữ chỗ "(chưa cấu hình)" hoặc ép thứ tự/tiêu đề cụ thể) với
+   MỌI labNo đã registerLabModule() cho môn đó nhưng chưa có trong DB.labs.
+   Nhờ vậy, thêm 1 bài mới về sau chỉ cần viết 1 file JS gọi
+   registerLabModule() — không cần sửa DB.labs trong file HTML nữa, đúng tinh
+   thần "thêm bài mới không phải sửa code lõi" đã ghi ở đầu file. */
+function labsForCourse(course){
+  var declared=DB.labs[course]||[];
+  var seen={}; declared.forEach(function(l){ seen[String(l.no)]=true; });
+  var extra=[], prefix=course+'-';
+  Object.keys(LAB_MODULES).forEach(function(key){
+    if(key.slice(0,prefix.length)!==prefix) return;
+    var raw=key.slice(prefix.length);
+    if(seen[raw]) return;
+    seen[raw]=true;
+    var no=(/^-?\d+$/.test(raw)) ? parseInt(raw,10) : raw;
+    extra.push({no:no, title:LAB_MODULES[key].title||('Bài '+no), hasTemplate:true});
+  });
+  extra.sort(function(a,b){
+    var an=Number(a.no), bn=Number(b.no);
+    if(isFinite(an)&&isFinite(bn)) return an-bn;
+    return String(a.no).localeCompare(String(b.no));
+  });
+  return declared.concat(extra);
+}
+
 function serverNow(){return new Date();}
 function fmtDT(v){if(!v)return '—';var d=(v instanceof Date)?v:new Date(v);var p=function(n){return n<10?'0'+n:''+n;};
   return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
@@ -399,6 +661,32 @@ function courseName(c){var x=DB.courses.find(function(y){return y.code===c;});re
 function reportOf(g,c,l){return DB.reports.find(function(r){return r.groupId===g&&r.course===c&&r.lab===l;});}
 function ensureReport(g,c,l){var r=reportOf(g,c,l);if(!r){r={groupId:g,course:c,lab:l,status:'empty',data:null,lastEditBy:null,lastEditAt:null,submittedAt:null,grade:null};DB.reports.push(r);}return r;}
 function statusLabel(s){return {empty:'Chưa làm',draft:'Đang lưu tạm',submitted:'Đã nộp',graded:'Đã chấm'}[s]||s;}
+
+/* Bộ icon tối giản (stroke, 24px) — chèn cạnh chữ ở nút & hero */
+function ic(n){
+  var p={
+    home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    logout:'<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17 5 12l5-5"/><path d="M5 12h12"/>',
+    users:'<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6"/><path d="M17.6 20a5.4 5.4 0 0 0-3-4.8"/>',
+    clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    lock:'<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    edit:'<path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5 17.5 10.5"/>',
+    inbox:'<path d="M3 13.5 6 5h12l3 8.5V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13.5h5l1.5 2.5h5L15 13.5h5"/>',
+    save:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7"/><rect x="8" y="13" width="8" height="7"/>',
+    send:'<path d="M21 3 10.5 13.5"/><path d="M21 3 14 21l-3.5-7.5L3 10z"/>',
+    check:'<path d="M4 12.5 9 17.5 20 6.5"/>'
+  };
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(p[n]||'')+'</svg>';
+}
+/* Watermark line-art nguyên tử cho hero — bám môn Vật lý, rất mờ */
+function heroArt(){
+  return '<div class="hero-art"><svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.2">'
+    +'<circle cx="60" cy="60" r="7"/>'
+    +'<ellipse cx="60" cy="60" rx="46" ry="17"/>'
+    +'<ellipse cx="60" cy="60" rx="46" ry="17" transform="rotate(60 60 60)"/>'
+    +'<ellipse cx="60" cy="60" rx="46" ry="17" transform="rotate(120 60 60)"/>'
+    +'</svg></div>';
+}
 
 /* -------- Kiểm tra tên thành viên ghi trong báo cáo -------- */
 function normName(s){return (s||'').trim().toLowerCase().replace(/\s+/g,' ');}
@@ -416,25 +704,130 @@ function checkMembers(report){
   return {listed:listed,credited:credited,missing:missing,unknown:unknown};
 }
 
+/* =================== KẾT NỐI BACKEND (Google Apps Script) =================== */
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbz6MTkdrN69JzcjEbrm1Rlvf20TJY0jGKYhA9_Azo6nVfXkgcFXOZ4KJeltbEQoYM8/exec';
+
+function gasGet(action, params){
+  var qs = Object.keys(params||{}).map(function(k){
+    return encodeURIComponent(k)+'='+encodeURIComponent(params[k]);
+  }).join('&');
+  var url = GAS_URL + '?action=' + encodeURIComponent(action) + (qs?('&'+qs):'');
+  return fetch(url).then(function(r){ return r.json(); });
+}
+function gasPost(action, payload){
+  var body = Object.assign({action:action}, payload||{});
+  return fetch(GAS_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain'},   // cố ý dùng text/plain để tránh preflight CORS
+    body: JSON.stringify(body)
+  }).then(function(r){ return r.json(); });
+}
+
+/* =================== THÔNG BÁO TRẠNG THÁI (đang tải / đã lưu / lỗi) ===================
+   showToast(msg,'loading') -> trả về id, dùng với updateToast(id,...) khi có kết quả.
+   showToast(msg,'success'|'error') -> tự đóng sau vài giây. */
+var toastSeq=0;
+function toastMarkup(msg,type){
+  var icon = type==='success' ? '<span class="ticon">✓</span>'
+           : type==='error'   ? '<span class="ticon">✕</span>'
+           : '<span class="tspin"></span>';
+  return icon+'<span>'+msg+'</span>';
+}
+function showToast(msg,type){
+  var host=document.getElementById('toastHost');
+  var id='toast-'+(++toastSeq);
+  var div=document.createElement('div');
+  div.className='toast'+(type==='success'?' success':type==='error'?' error':'');
+  div.id=id;
+  div.innerHTML=toastMarkup(msg,type);
+  host.appendChild(div);
+  if(type==='success') setTimeout(function(){ dismissToast(id); }, 2200);
+  if(type==='error') setTimeout(function(){ dismissToast(id); }, 4500);
+  return id;
+}
+function updateToast(id,msg,type){
+  var el=document.getElementById(id);
+  if(!el) return showToast(msg,type);
+  el.className='toast'+(type==='success'?' success':type==='error'?' error':'');
+  el.innerHTML=toastMarkup(msg,type);
+  if(type==='success') setTimeout(function(){ dismissToast(id); }, 2200);
+  if(type==='error') setTimeout(function(){ dismissToast(id); }, 4500);
+}
+function dismissToast(id){
+  var el=document.getElementById(id);
+  if(el) el.remove();
+}
+
+/* Tải Lớp/Nhóm/Tài khoản/trạng thái báo cáo từ Sheet, ghi đè vào DB cục bộ.
+   Lưu ý: bootstrap KHÔNG tải nội dung chi tiết từng báo cáo (data) — việc đó
+   thuộc Đợt 2 (getReport khi mở 1 báo cáo cụ thể). */
+function loadBootstrap(){
+  return gasGet('bootstrap', {}).then(function(res){
+    DB.users   = res.users   || [];
+    DB.classes = res.classes || [];
+    DB.groups  = res.groups  || [];
+    DB.reports = (res.reports || []).map(function(r){
+      return { groupId:r.groupId, course:r.course, lab:r.lab, status:r.status,
+        data:null, lastEditBy:r.lastEditBy||null, lastEditAt:r.lastEditAt||null,
+        submittedAt:r.submittedAt||null, grade: r.grade };
+    });
+  });
+}
+
 /* =================== LOGIN =================== */
+/* Tải nội dung chi tiết 1 báo cáo cụ thể (Đợt 2). Có cache trong phiên: nếu đã tải rồi
+   thì dùng lại, không gọi lại backend. */
+function ensureReportData(groupId,course,lab){
+  var r=ensureReport(groupId,course,lab);
+  if(r.data) return Promise.resolve(r.data);
+  return gasGet('getReport',{groupId:groupId,course:course,lab:lab}).then(function(res){
+    r.data = res.data || null;
+    if(res.status) r.status = res.status;
+    if(res.grade!==undefined) r.grade = res.grade;
+    return r.data;
+  });
+}
+
+/* Sau mỗi thao tác ghi (thêm/sửa/xóa Lớp, Nhóm, tài khoản...), tải lại toàn bộ DB từ Sheet
+   rồi vẽ lại — tránh lệch ID giữa bộ đếm cục bộ và ID server thật sự sinh ra. */
+function refreshAndRender(renderFn){
+  return loadBootstrap().then(renderFn);
+}
+
 function goHome(){
   if(!S.user) return;
   if(S.user.role==='admin'){ goAdmin('submissions'); }
   else { goLabs(); }
 }
 function doLogin(){
-  var u=document.getElementById('liUser').value.trim(),p=document.getElementById('liPass').value;
-  var f=DB.users.find(function(x){return x.id===u&&x.pass===p;});
-  var e=document.getElementById('liErr');
-  if(!f){e.textContent='Sai tài khoản hoặc mật khẩu.';e.classList.remove('hidden');return;}
-  e.classList.add('hidden');S.user=f;
-  document.getElementById('loginScreen').classList.add('hidden');
-  document.getElementById('app').classList.remove('hidden');
-  document.getElementById('tbUser').innerHTML='<b>'+f.name+'</b> · '+f.id;
-  var rb=document.getElementById('tbRole');
-  rb.textContent=f.role==='admin'?'Giảng viên':(groupOf(f.groupId)?groupOf(f.groupId).name:'Chưa có nhóm');
-  rb.className='badge-role'+(f.role==='admin'?' admin':'');
-  if(f.role==='admin')goAdmin();else goLabs();
+  var u=document.getElementById('liUser').value.trim(), p=document.getElementById('liPass').value;
+  var e=document.getElementById('liErr'); e.classList.add('hidden');
+  var btn=document.querySelector('#loginScreen .btn-primary');
+  btn.disabled=true; btn.textContent='Đang đăng nhập…';
+
+  gasPost('login', {id:u, pass:p}).then(function(res){
+    if(!res || !res.ok){
+      btn.disabled=false; btn.textContent='Đăng nhập';
+      e.textContent='Sai tài khoản hoặc mật khẩu.'; e.classList.remove('hidden');
+      return;
+    }
+    S.user=res.user;
+    return loadBootstrap().then(function(){
+      btn.disabled=false; btn.textContent='Đăng nhập';
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('app').classList.remove('hidden');
+      document.getElementById('tbUser').innerHTML='<b>'+S.user.name+'</b> · '+S.user.id;
+      var rb=document.getElementById('tbRole');
+      rb.textContent = S.user.role==='admin' ? 'Giảng viên' : (groupOf(S.user.groupId)?groupOf(S.user.groupId).name:'Chưa có nhóm');
+      rb.className='badge-role'+(S.user.role==='admin'?' admin':'');
+      if(S.user.role==='admin') goAdmin(); else goLabs();
+    });
+  }).catch(function(err){
+    btn.disabled=false; btn.textContent='Đăng nhập';
+    e.textContent='Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.';
+    e.classList.remove('hidden');
+    console.error(err);
+  });
 }
 document.getElementById('liPass').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
 function doLogout(){
@@ -458,13 +851,30 @@ function goLabs(){
   showFab(false);
   var g=groupOf(S.user.groupId);
   if(!g){setView('<div class="alert warn">Tài khoản chưa được xếp vào nhóm nào. Liên hệ giảng viên để được thêm vào nhóm.</div>');return;}
-  var code=g.course;S.course=code;S.lab=null;
-  var labs=DB.labs[code]||[];
+  S.course=g.course; S.lab=null;
+
+  renderLabsList(g); // vẽ ngay với dữ liệu đang có (cột "Tên trong báo cáo" có thể tạm chưa chính xác)
+
+  var labs=labsForCourse(g.course);
+  Promise.all(labs.map(function(l){ return ensureReportData(g.id,g.course,l.no); }))
+    .then(function(){ if(S.course===g.course && S.lab===null) renderLabsList(g); }) // vẽ lại khi có đủ dữ liệu, nếu vẫn đang ở đúng trang này
+    .catch(function(err){ console.error('Không tải được nội dung báo cáo:',err); });
+}
+function renderLabsList(g){
+  var code=g.course;
+  var labs=labsForCourse(code);
   var allSub=labs.every(function(l){var r=reportOf(g.id,code,l.no);return r&&(r.status==='submitted'||r.status==='graded');});
   var ms=membersOf(g.id);
 
-  var h='<h1 class="page-title">'+courseName(code)+' <span class="muted" style="font-size:14px;font-weight:400;">('+code+')</span></h1>';
-  h+='<p class="page-sub">'+g.name+' · '+g.session+' · Thành viên: '+ms.map(function(m){return m.name;}).join(', ')+'</p>';
+  var h='<div class="hero">'+heroArt()
+    +'<h1>Xin chào, '+S.user.name+'</h1>'
+    +'<p class="hsub">'+courseName(code)+' ('+code+')</p>'
+    +'<div class="hmeta">'
+    +'<span class="hchip">'+ic('users')+g.name+'</span>'
+    +(g.session?'<span class="hchip">'+ic('clock')+g.session+'</span>':'')
+    +'<span class="hchip">'+ic(allSub?'lock':'edit')+(allSub?'Đã nộp cuối kỳ':'Đang thực hiện')+'</span>'
+    +'</div></div>';
+  h+='<p class="page-sub">Thành viên nhóm: '+ms.map(function(m){return m.name;}).join(', ')+'</p>';
 
   if(allSub){
     h+='<div class="alert ok"><b>Đã nộp bài cuối kỳ.</b> Toàn bộ 5 báo cáo đã khóa, không chỉnh sửa được. Liên hệ giảng viên nếu cần mở lại.</div>';
@@ -478,28 +888,29 @@ function goLabs(){
    +'<th style="width:190px;">Tên trong báo cáo</th><th style="width:145px;">Sửa lần cuối</th><th style="width:160px;">Người sửa cuối</th>'
    +'</tr></thead><tbody>';
   labs.forEach(function(l){
-    var r=ensureReport(g.id,code,l.no),can=!!getLabModule(code,l.no),mc=checkMembers(r);
+    var r=ensureReport(g.id,code,l.no),mod=getLabModule(code,l.no),can=!!mod,mc=checkMembers(r);
+    var displayTitle = mod ? mod.title : l.title;
     h+='<tr'+(can?' class="clickable" onclick="goReport('+l.no+')"':'')+'>';
     h+='<td><b>'+l.no+'</b></td>';
-    h+='<td>'+l.title+(can?'':' <span class="tiny muted">— chưa có template</span>')+'</td>';
+    h+='<td>'+displayTitle+(can?'':' <span class="tiny muted">— chưa có template</span>')+'</td>';
     h+='<td><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></td>';
     h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">chưa ghi tên</span>'
-      :(mc.missing.length>0?'<span style="color:#a02c26;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'
-      :'<span style="color:#2c6b3f;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'))+'</td>';
+      :(mc.missing.length>0?'<span style="color:#c62828;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'
+      :'<span style="color:#007a52;">'+mc.credited.length+'/'+ms.length+' thành viên</span>'))+'</td>';
     h+='<td class="tiny muted">'+fmtDT(r.lastEditAt)+'</td>';
     h+='<td class="tiny muted">'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
 
   if(!allSub){
-    h+='<div class="actionbar"><div class="spacer"></div><button class="btn-gold" onclick="confirmSubmitAll()">Nộp báo cáo cuối kỳ (5 bài)</button></div>';
+    h+='<div class="actionbar"><div class="spacer"></div><button class="btn-gold" onclick="confirmSubmitAll()">'+ic('send')+'Nộp báo cáo cuối kỳ (5 bài)</button></div>';
     h+='<p class="hint" style="text-align:right;">Thời gian nộp ghi theo giờ máy chủ, không lấy theo giờ máy sinh viên.</p>';
   }
   setView(h);
 }
 
 function confirmSubmitAll(){
-  var g=groupOf(S.user.groupId),labs=DB.labs[g.course]||[],ms=membersOf(g.id);
+  var g=groupOf(S.user.groupId),labs=labsForCourse(g.course),ms=membersOf(g.id);
   var notDone=labs.filter(function(l){var r=reportOf(g.id,g.course,l.no);return !r||r.status==='empty';});
   var noName=[];
   labs.forEach(function(l){
@@ -520,11 +931,26 @@ function confirmSubmitAll(){
   document.getElementById('modalHost').innerHTML=h;
 }
 function doSubmitAll(){
-  var g=groupOf(S.user.groupId),now=serverNow();
-  (DB.labs[g.course]||[]).forEach(function(l){
-    var r=ensureReport(g.id,g.course,l.no);r.status='submitted';r.submittedAt=now.toISOString();
+  var g=groupOf(S.user.groupId);
+  var btn=document.querySelector('.modal-foot .btn-gold');
+  if(btn){ btn.disabled=true; btn.textContent='Đang nộp…'; }
+  var tId=showToast('Đang nộp báo cáo cuối kỳ…','loading');
+  gasPost('submitAll',{groupId:g.id, course:g.course}).then(function(res){
+    if(!res||!res.ok){
+      updateToast(tId,'Nộp bài thất bại — thử lại.','error');
+      if(btn){btn.disabled=false;btn.textContent='Xác nhận nộp';}
+      return;
+    }
+    labsForCourse(g.course).forEach(function(l){
+      var r=ensureReport(g.id,g.course,l.no); r.status='submitted'; r.submittedAt=res.submittedAt;
+    });
+    updateToast(tId,'Đã nộp báo cáo cuối kỳ.','success');
+    closeModal(); goLabs();
+  }).catch(function(err){
+    updateToast(tId,'Không kết nối được máy chủ.','error');
+    console.error(err);
+    if(btn){btn.disabled=false;btn.textContent='Xác nhận nộp';}
   });
-  closeModal();goLabs();
 }
 function closeModal(){document.getElementById('modalHost').innerHTML='';}
 
@@ -536,27 +962,25 @@ function goReport(labNo){
   if(!mod){ setView('<div class="alert warn">Bài này chưa có mẫu báo cáo (module) được cấu hình.</div>'); return; }
   var r=ensureReport(g.id,g.course,labNo);
   var locked=(r.status==='submitted'||r.status==='graded');
-  var mc=checkMembers(r);
 
   var h='<div class="crumbs"><a onclick="goLabs()">Danh sách bài</a> › Bài '+labNo+'</div>';
   h+='<div class="actionbar"><div>';
   h+='<div style="font-size:16px;font-weight:600;">Bài '+labNo+' — '+mod.title+'</div>';
   h+='<div class="tiny muted" style="margin-top:3px;">'+g.name+' · Sửa lần cuối: '+fmtDT(r.lastEditAt)+(r.lastEditBy?' bởi '+userName(r.lastEditBy):'')+'</div>';
   h+='</div><div class="spacer"></div>';
-  if(locked){h+='<span class="status submitted">Đã nộp lúc '+fmtDT(r.submittedAt)+'</span>';}
-  else{h+='<span id="saveState" class="tiny muted"></span><button class="btn-primary" onclick="saveDraft()">Lưu tạm</button>';}
+  if(locked){h+='<span class="status submitted">Đã nộp lúc '+fmtDT(r.submittedAt)+'</span> <button class="btn-ghost btn-sm" onclick="exportReportPdf(\''+g.id+'\',\''+g.course+'\','+labNo+')">Tải PDF</button>';}
+  else{h+='<span id="saveState" class="tiny muted">Đang tải nội dung…</span><button class="btn-primary" onclick="saveDraft()">'+ic('save')+'Lưu tạm</button>';}
   h+='</div>';
 
   if(locked) h+='<div class="alert ok">Báo cáo đã nộp — chỉ xem, không sửa được.</div>';
-  if(!locked&&mc.missing.length>0)
-    h+='<div class="alert bad"><b>Chưa ghi tên:</b> '+mc.missing.map(function(m){return m.name;}).join(', ')+'. Thành viên không có tên trong báo cáo sẽ không được tính điểm bài này.</div>';
+  if(!locked) h+='<div class="alert bad hidden" id="nameWarnBox"></div>';
 
   if(!locked){
     h+='<div class="rt-bar"><span class="rt-label"><span class="rt-dot"></span>Đồng bộ trực tiếp — mọi thay đổi hiện ngay cho người khác, không cần chờ Lưu tạm</span>';
     h+='<div class="rt-chips" id="rtChips"></div></div>';
   }
 
-  h+='<div class="legend"><span><i style="background:#fffefb;border-color:#e8e5db;"></i> Vùng trình bày tự do</span>';
+  h+='<div class="legend"><span><i style="background:#fffefb;border-color:#e6ebef;"></i> Vùng trình bày tự do</span>';
   h+='<span><i style="background:#fdf6e0;border-color:#dcc887;"></i> Ô chốt — kết quả bắt buộc</span></div>';
   h+=buildPalette();
   h+='<div id="docRoot">'+mod.buildDoc(locked?'view':'edit')+'</div>';
@@ -564,9 +988,28 @@ function goReport(labNo){
   initPalette();
   REALTIME_ON=!locked;
   initDoc(locked,false);
-  if(r.data)loadDocData(r.data);
   showFab(!locked);
-  if(!locked) openReportChannel(g.id,g.course,labNo);
+
+  ensureReportData(g.id,g.course,labNo).then(function(data){
+    if(S.lab!==labNo) return; // đã điều hướng sang trang khác trong lúc chờ tải
+    if(data) loadDocData(data);
+    var st=document.getElementById('saveState'); if(st) st.textContent='Đã lưu';
+
+    var mc=checkMembers(r);
+    var warnBox=document.getElementById('nameWarnBox');
+    if(warnBox){
+      if(!locked && mc.missing.length>0){
+        warnBox.innerHTML='<b>Chưa ghi tên:</b> '+mc.missing.map(function(m){return m.name;}).join(', ')+'. Thành viên không có tên trong báo cáo sẽ không được tính điểm bài này.';
+        warnBox.classList.remove('hidden');
+      }
+    }
+    if(mod.afterRender){ try{ mod.afterRender(locked?'view':'edit'); }catch(e){ console.error('afterRender lỗi:',e); } }
+    if(!locked) openReportChannel(g.id,g.course,labNo);
+  }).catch(function(err){
+    console.error('Không tải được nội dung báo cáo:',err);
+    var st=document.getElementById('saveState'); if(st) st.textContent='Không tải được nội dung cũ — kiểm tra mạng';
+    if(!locked) openReportChannel(g.id,g.course,labNo);
+  });
 }
 
 /* -------- Bảng ký hiệu -------- */
@@ -646,94 +1089,9 @@ function initPalette(){
     var v=x.dataset.val;if(v.indexOf('CMD:')===0)activeMF.cmd(v.slice(4));else activeMF.write(v);activeMF.focus();};
 }
 
-/* =================== TEMPLATE BÀI 1 =================== */
-var QTY=[{k:'a',u:'10⁻³ m'},{k:'b',u:'10⁻³ m'},{k:'c',u:'10⁻³ m'},{k:'m',u:'10⁻³ kg'}];
-var MODE='edit';
+/* Template Bài 1 (PHYS100 & PHYS101) được nạp từ file riêng: labs/Bai1-HangSoCoBan.js
+   Xem file đó để biết cấu trúc form + công thức đối chiếu. */
 
-function cpItem(id,label,unit){
-  var s='<div class="cpitem"><label>'+label+'</label><div class="cpf mf" data-mf="'+id+'"></div>';
-  s+='<input class="cpu" data-f="'+id+'-u" placeholder="đơn vị" value="'+unit+'">';
-  if(MODE==='grade') s+='<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'">—</span></span>';
-  s+='</div>';
-  return s;
-}
-function workBlock(id,label){
-  return '<p class="work-label">'+label+'</p><div class="rich work" data-f="'+id+'" contenteditable="true"></div>';
-}
-function buildMatPanel(cfg){
-  var id=cfg.id,h='';
-  h+='<div class="instr"><b>Bảng '+cfg.no+'</b> — Độ chính xác của '+cfg.instr+': ';
-  h+='Δa<sub>ht</sub> = Δb<sub>ht</sub> = Δc<sub>ht</sub> = <input data-f="'+id+'-accL" value="'+cfg.accL+'"> (mm); ';
-  h+='(Δm)<sub>ht</sub> = <input data-f="'+id+'-accM" value="'+cfg.accM+'"> (g)</div>';
-  h+='<div class="tscroll"><table class="data"><thead><tr><th class="rl">Lần đo</th>';
-  QTY.forEach(function(q){h+='<th class="q">'+q.k+' ('+q.u+')</th><th>Δ'+q.k+' ('+q.u+')</th>';});
-  h+='</tr></thead><tbody>';
-  [1,2,3].forEach(function(i){
-    h+='<tr><td class="rl">'+i+'</td>';
-    QTY.forEach(function(q){h+='<td><input data-f="'+id+'-'+q.k+i+'"></td><td class="dc"><input data-f="'+id+'-d'+q.k+i+'"></td>';});
-    h+='</tr>';
-  });
-  h+='<tr class="mean"><td class="rl">Trung bình</td>';
-  QTY.forEach(function(q){h+='<td><input data-f="'+id+'-'+q.k+'tb"></td><td class="dc"><input data-f="'+id+'-d'+q.k+'tb"></td>';});
-  h+='</tr></tbody></table></div>';
-
-  h+='<h3 class="sub-title">III.'+cfg.no+' Tính toán và xử lí số liệu</h3>';
-  h+='<div class="subsub">a) Các giá trị trung bình</div>';
-  h+=workBlock(id+'-w-mean','Trình bày cách tính các giá trị trung bình (ā, b̄, c̄, m̄, V̄, ρ̄): viết công thức, thế số, tính kết quả.');
-  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — giá trị trung bình</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
-  h+=cpItem(id+'-mean-V','V̄ =','10⁻⁹ m³')+cpItem(id+'-mean-rho','ρ̄ =','kg/m³');
-  h+='</div></div>';
-  h+='<p class="hint">ā, b̄, c̄, m̄ đã điền ở hàng "Trung bình" của bảng trên nên không lặp lại ở đây.</p>';
-
-  h+='<div class="subsub">b) Các giá trị sai số</div>';
-  h+=workBlock(id+'-w-err','Trình bày cách tính sai số của từng đại lượng a, b, c, m: sai số tuyệt đối từng lần đo, sai số trung bình, sai số toàn phần.');
-  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số trung bình</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
-  QTY.forEach(function(q){h+=cpItem(id+'-dmean-'+q.k,'Δ'+q.k+'\u0304 =',q.u);});
-  h+='</div></div>';
-  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số toàn phần</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
-  QTY.forEach(function(q){h+=cpItem(id+'-dfull-'+q.k,'Δ'+q.k+' =',q.u);});
-  h+='</div></div>';
-
-  h+=workBlock(id+'-w-Vrho','Trình bày cách tính sai số của thể tích và khối lượng riêng (ΔV/V̄, Δρ/ρ̄ và suy ra ΔV, Δρ).');
-  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số V và ρ</div><div class="cpgrid'+(MODE==='grade'?' grading':'')+'">';
-  h+=cpItem(id+'-dV','ΔV =','10⁻⁹ m³')+cpItem(id+'-drho','Δρ =','kg/m³');
-  h+='</div></div>';
-
-  h+='<div class="subsub">c) Ghi kết quả</div><div class="resbox">';
-  h+='<div class="resline"><span class="rt">V = V̄ ± ΔV =</span><div class="cpf mf" data-mf="'+id+'-res-V"></div><input class="cpu" data-f="'+id+'-res-V-u" value="10⁻⁹ m³">'
-    +(MODE==='grade'?'<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'-res-V">—</span></span>':'')+'</div>';
-  h+='<div class="resline"><span class="rt">ρ = ρ̄ ± Δρ =</span><div class="cpf mf" data-mf="'+id+'-res-rho"></div><input class="cpu" data-f="'+id+'-res-rho-u" value="kg/m³">'
-    +(MODE==='grade'?'<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'-res-rho">—</span></span>':'')+'</div>';
-  h+='</div>';
-  return h;
-}
-function buildLab1Doc(mode){
-  MODE=mode||'edit';
-  var h='<div class="sheet">';
-  h+='<p class="dtitle">Báo cáo thí nghiệm Vật lý — Bài 1</p>';
-  h+='<h1 class="dhead">Đo các hằng số cơ bản: chiều dài, khối lượng</h1>';
-  h+='<p class="dsub">Measurement of basic constants: length, weight</p>';
-  h+='<table class="info"><tr>';
-  h+='<td class="lb">Lớp</td><td><input data-f="info-class" placeholder="PHYS ..."></td>';
-  h+='<td class="lb">Nhóm</td><td><input data-f="info-group" placeholder="VD: 01"></td>';
-  h+='<td rowspan="4" class="gv-cell"><div class="gv-label">Nhận xét của GV hướng dẫn</div>';
-  h+='<div class="gv-area" data-f="info-gvnote" contenteditable="'+(MODE==='grade'?'true':'false')+'"></div></td></tr>';
-  h+='<tr><td class="lb">Giờ học</td><td colspan="3"><input data-f="info-session" placeholder="VD: Thứ 3, tiết 7–9"></td></tr>';
-  h+='<tr><td class="lb">Chịu trách nhiệm chính báo cáo số 1</td><td colspan="3"><input data-f="info-leader" placeholder="Họ tên"></td></tr>';
-  h+='<tr><td class="lb">Họ tên<span class="name-warn">Không ghi tên = không có điểm</span></td><td colspan="3">';
-  for(var i=1;i<=5;i++)h+='<input data-f="info-name'+i+'" placeholder="'+i+'." style="margin-bottom:3px;">';
-  h+='</td></tr></table>';
-  h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
-  h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
-  h+='<div class="sec"><h2 class="sec-title">II. Bảng số liệu &amp; III. Tính toán, xử lí số liệu</h2>';
-  h+='<div class="mat-tabs"><button class="mat-tab active" data-mat="nhom">1. Khối nhôm (Al) — thước kẹp</button>';
-  h+='<button class="mat-tab" data-mat="dong">2. Khối đồng (Cu) — thước panme</button></div>';
-  h+='<div class="mat-panel active" data-matp="nhom">'+buildMatPanel({id:'nhom',no:1,instr:'thước kẹp',accL:'0.05',accM:'0.01'})+'</div>';
-  h+='<div class="mat-panel" data-matp="dong">'+buildMatPanel({id:'dong',no:2,instr:'thước panme',accL:'0.01',accM:'0.01'})+'</div>';
-  h+='</div></div>';
-  return h;
-}
 
 /* =================== REAL-TIME (Firebase Realtime Database) =================== */
 var REALTIME_ON=false;
@@ -774,9 +1132,9 @@ function closeReportChannel(){
 function renderRtChips(){
   var box=document.getElementById('rtChips'); if(!box) return;
   var ids=Object.keys(rtPresence);
-  var h='<span class="rt-chip me"><span class="rt-pdot" style="background:#1f4b99;"></span>'+S.user.name+' (bạn)</span>';
+  var h='<span class="rt-chip me"><span class="rt-pdot" style="background:#0693e3;"></span>'+S.user.name+' (bạn)</span>';
   ids.forEach(function(id){
-    h+='<span class="rt-chip"><span class="rt-pdot" style="background:#2c6b3f;"></span>'+rtPresence[id].name+'</span>';
+    h+='<span class="rt-chip"><span class="rt-pdot" style="background:#007a52;"></span>'+rtPresence[id].name+'</span>';
   });
   box.innerHTML=h;
 }
@@ -881,7 +1239,7 @@ function markDirty(){if(!dirty){dirty=true;updateSaveState();}}
 function updateSaveState(){
   var e=document.getElementById('saveState');if(!e)return;
   e.textContent=dirty?'Có thay đổi chưa lưu':'Đã lưu';
-  e.style.color=dirty?'#8a6a15':'#4a5570';
+  e.style.color=dirty?'#9c6a06':'#565f68';
 }
 function collectDocData(){
   var d={fields:{},math:{},html:{}};
@@ -906,12 +1264,34 @@ function loadDocData(d){
 }
 function saveDraft(){
   var g=groupOf(S.user.groupId),r=ensureReport(g.id,g.course,S.lab);
-  r.data=collectDocData();
-  if(r.status==='empty')r.status='draft';
-  r.lastEditBy=S.user.id;r.lastEditAt=serverNow().toISOString();
-  dirty=false;
+  var data=collectDocData();
   var e=document.getElementById('saveState');
-  if(e){e.textContent='Đã lưu lúc '+fmtDT(r.lastEditAt);e.style.color='#2c6b3f';}
+  var btn=document.querySelector('.actionbar .btn-primary');
+  if(e){e.textContent='Đang lưu…';e.style.color='#9c6a06';}
+  if(btn) btn.disabled=true;
+  var tId=showToast('Đang lưu báo cáo…','loading');
+
+  gasPost('saveDraft',{groupId:g.id, course:g.course, lab:S.lab, dataJSON:JSON.stringify(data), editorId:S.user.id})
+    .then(function(res){
+      if(btn) btn.disabled=false;
+      if(!res||!res.ok){
+        if(e){e.textContent='Lưu thất bại — thử lại';e.style.color='#c62828';}
+        updateToast(tId,'Lưu thất bại — thử lại.','error');
+        return;
+      }
+      r.data=data;
+      if(r.status==='empty')r.status='draft';
+      r.lastEditBy=S.user.id; r.lastEditAt=res.lastEditAt;
+      dirty=false;
+      if(e){e.textContent='Đã lưu lúc '+fmtDT(r.lastEditAt);e.style.color='#007a52';}
+      updateToast(tId,'Đã lưu báo cáo.','success');
+    })
+    .catch(function(err){
+      if(btn) btn.disabled=false;
+      if(e){e.textContent='Không kết nối được máy chủ — thử lại';e.style.color='#c62828';}
+      updateToast(tId,'Không kết nối được máy chủ.','error');
+      console.error(err);
+    });
 }
 
 /* =================== TIỆN ÍCH DÙNG CHUNG CHO MỌI MODULE =================== */
@@ -926,7 +1306,71 @@ function fm(x,dec){
   if(!isFinite(x))return '—';
   return x.toFixed(dec===undefined?5:dec);
 }
-window.LabUtils={num:num,r5:r5,fm:fm};
+
+/* Chế độ hiện tại của form đang vẽ ('edit'|'view'|'grade') — mỗi module PHẢI gọi
+   LabUtils.setMode(mode) ở đầu hàm buildDoc(mode) của mình, để cpItem() biết có
+   cần chèn khung "Hệ thống tính" hay không. */
+var LAB_MODE='edit';
+function labSetMode(m){ LAB_MODE=m||'edit'; }
+function labCpGridClass(){ return 'cpgrid'+(LAB_MODE==='grade'?' grading':''); }
+function labCpItem(id,label,unit){
+  var s='<div class="cpitem"><label>'+label+'</label><div class="cpf mf" data-mf="'+id+'"></div>';
+  s+='<input class="cpu" data-f="'+id+'-u" placeholder="đơn vị" value="'+unit+'">';
+  if(LAB_MODE==='grade') s+='<span class="calcbox"><span class="tagc">Hệ thống tính</span><span data-calc="'+id+'">—</span></span>';
+  s+='</div>';
+  return s;
+}
+function labWorkBlock(id,label){
+  return '<p class="work-label">'+label+'</p><div class="rich work" data-f="'+id+'" contenteditable="true"></div>';
+}
+/* Khối thông tin đầu báo cáo (Lớp/Nhóm/Giờ học/Họ tên/Nhận xét GV) — giống hệt
+   nhau ở mọi bài, mọi module chỉ cần gọi LabUtils.infoTable() một lần trong
+   buildDoc(), không tự viết lại bảng này. */
+function labInfoTable(){
+  var h='<table class="info"><tr>';
+  h+='<td class="lb">Lớp</td><td><input data-f="info-class" placeholder="PHYS ..."></td>';
+  h+='<td class="lb">Nhóm</td><td><input data-f="info-group" placeholder="VD: 01"></td>';
+  h+='<td rowspan="3" class="gv-cell"><div class="gv-label">Nhận xét của GV hướng dẫn</div>';
+  h+='<div class="gv-area" data-f="info-gvnote" contenteditable="'+(LAB_MODE==='grade'?'true':'false')+'"></div></td></tr>';
+  h+='<tr><td class="lb">Giờ học</td><td colspan="3"><input data-f="info-session" placeholder="VD: Thứ 3, tiết 7–9"></td></tr>';
+  h+='<tr><td class="lb">Họ tên<span class="name-warn">Không ghi tên = không có điểm</span></td><td colspan="3">';
+  for(var i=1;i<=5;i++) h+='<input data-f="info-name'+i+'" placeholder="'+i+'." style="margin-bottom:3px;">';
+  h+='</td></tr></table>';
+  return h;
+}
+/* Tìm giao điểm 2 đường cùng lấy mẫu tại các điểm xs giống nhau (nội suy tuyến
+   tính giữa 2 điểm gần nhất đổi dấu hiệu số ysA[i]-ysB[i]). Dùng cho các bài có
+   đồ thị tìm giao điểm (VD Bài 2: T1(λ') và T2(λ')).
+   Trả về {x,y} hoặc null nếu không tìm thấy đoạn nào đổi dấu (2 đường không cắt
+   nhau trong khoảng dữ liệu đã cho, hoặc số liệu còn thiếu/chưa hợp lệ). */
+function labFindIntersection(xs, ysA, ysB){
+  for(var i=0;i<xs.length-1;i++){
+    var x1=xs[i], x2=xs[i+1];
+    var a1=ysA[i], a2=ysA[i+1], b1=ysB[i], b2=ysB[i+1];
+    if([x1,x2,a1,a2,b1,b2].some(function(v){return !isFinite(v);})) continue;
+    var d1=a1-b1, d2=a2-b2;
+    if(d1===0) return {x:x1, y:a1};
+    if(d1>0===d2>0) continue; // không đổi dấu trong đoạn này -> không cắt nhau ở đây
+    var t=d1/(d1-d2);
+    var x=x1+t*(x2-x1);
+    var y=a1+t*(a2-a1);
+    return {x:x, y:y};
+  }
+  return null;
+}
+/* Vẽ 1 phân số thật (tử số trên, mẫu số dưới, có gạch ngang ở giữa) thay vì viết
+   liền bằng dấu "/" — dùng trong văn bản hướng dẫn/công thức (hint, instr,
+   workBlock). num/den là chuỗi HTML bất kỳ (được phép chứa <span class="ol">,
+   <sub>, ký hiệu Hy Lạp...). KHÔNG dùng cho ô nhập của sinh viên (input vẫn gõ
+   dạng "a/b" bình thường) — chỉ dùng cho phần chữ hiển thị công thức tham khảo. */
+function labFrac(num, den){
+  return '<span class="mfrac"><span class="mfrac-n">'+num+'</span><span class="mfrac-d">'+den+'</span></span>';
+}
+window.LabUtils={
+  num:num, r5:r5, fm:fm,
+  setMode:labSetMode, cpItem:labCpItem, workBlock:labWorkBlock, cpGridClass:labCpGridClass,
+  infoTable:labInfoTable, findIntersection:labFindIntersection, frac:labFrac
+};
 
 /* fillCalcBoxes: hàm dùng CHUNG cho mọi bài — gọi module.compute(fields) rồi
    đổ kết quả vào các span [data-calc="key"] tương ứng đã có sẵn trong buildDoc.
@@ -941,58 +1385,276 @@ function fillCalcBoxes(data,module){
   });
 }
 
-/* =================== MODULE: PHYS101 — Bài 1 =================== */
-/* Đơn vị: a,b,c (10⁻³ m); m (10⁻³ kg); V (10⁻⁹ m³); ρ (kg/m³) */
-function computeMat_Lab1(F,id){
-  var acc={L:num(F[id+'-accL']),M:num(F[id+'-accM'])};
-  var out={};
-  ['a','b','c','m'].forEach(function(k){
-    var v=[num(F[id+'-'+k+'1']),num(F[id+'-'+k+'2']),num(F[id+'-'+k+'3'])];
-    var mean=(v[0]+v[1]+v[2])/3;
-    var dev=v.map(function(x){return Math.abs(mean-x);});
-    var dmean=(dev[0]+dev[1]+dev[2])/3;
-    var ht=(k==='m')?acc.M:acc.L;
-    out[k]={vals:v,mean:mean,dev:dev,dmean:dmean,dfull:ht+dmean};
-  });
-  var V=out.a.mean*out.b.mean*out.c.mean;
-  var rho=(out.m.mean/V)*1e6;
-  var relV=out.a.dfull/out.a.mean+out.b.dfull/out.b.mean+out.c.dfull/out.c.mean;
-  var dV=relV*V;
-  var relRho=out.m.dfull/out.m.mean+relV;
-  var dRho=relRho*rho;
-  out.V=V;out.rho=rho;out.dV=dV;out.dRho=dRho;out.relV=relV;out.relRho=relRho;
-  return out;
-}
-function computeLab1(F){
-  var out={};
-  ['nhom','dong'].forEach(function(id){
-    var c;
-    try{c=computeMat_Lab1(F,id);}catch(e){return;}
-    out[id+'-mean-V']=fm(c.V,5);
-    out[id+'-mean-rho']=fm(c.rho,2);
-    ['a','b','c','m'].forEach(function(k){
-      out[id+'-dmean-'+k]=fm(c[k].dmean,5);
-      out[id+'-dfull-'+k]=fm(c[k].dfull,5);
-    });
-    out[id+'-dV']=fm(c.dV,5);
-    out[id+'-drho']=fm(c.dRho,2);
-    out[id+'-res-V']=fm(c.V,2)+' ± '+fm(c.dV,2);
-    out[id+'-res-rho']=fm(c.rho,2)+' ± '+fm(c.dRho,2);
-  });
-  return out;
-}
-registerLabModule('PHYS101',1,{
-  title:'Đo các hằng số cơ bản: chiều dài, khối lượng',
-  buildDoc:buildLab1Doc,
-  compute:computeLab1
-});
+/* =================== XUẤT PDF (LƯU TRỮ CUỐI KỲ) ===================
+   Chụp lại đúng nội dung báo cáo ở chế độ 'view' (giống hệt bài sinh viên đã
+   nộp — không kèm khung "Hệ thống tính" của GV) rồi xuất thành file PDF, dùng
+   để lưu trữ sau mỗi học kỳ. Tự chèn thêm dòng điểm số (điểm hiện KHÔNG được
+   vẽ ở đâu trong buildDoc() của từng bài, chỉ nằm riêng ở cột grade) vào
+   đúng ô "Nhận xét của GV" — không đụng vào 5 file bài, chỉ xử lý ở đây.
 
+   Vì mọi module bài đọc/ghi DOM qua selector cứng "#docRoot", nếu đang có
+   sẵn 1 báo cáo hiển thị trên màn hình (cũng mang id "docRoot") thì phải tạm
+   đổi id của nó đi trong lúc dựng bản ẩn để xuất PDF, xong rồi trả lại y
+   nguyên — tránh việc 2 phần tử cùng id gây lẫn dữ liệu giữa 2 báo cáo. */
+
+function pdfSafeName(s){ return String(s||'').replace(/[\\\/:*?"<>|]+/g,'-').trim() || 'BaoCao'; }
+function pdfFileName(course,groupName,lab){ return pdfSafeName(course)+'_'+pdfSafeName(groupName)+'_Bai'+lab+'.pdf'; }
+
+/* Tự chụp (html2canvas) rồi tự ghép vào PDF bằng jsPDF — KHÔNG dùng thư viện
+   html2pdf.js nữa. Lý do: đã kiểm chứng thực tế html2pdf.js tính sai tỉ lệ
+   ảnh trong một số trường hợp (nội dung bị thu nhỏ dồn vào góc trái, các
+   trang sau chỉ còn 1 dải hẹp, phần còn lại trắng) — lỗi nằm ở chính cơ chế
+   phân trang/co giãn tự động bên trong html2pdf.js, không phải ở html2canvas
+   (html2canvas dùng riêng luôn cho kết quả đúng trong mọi trường hợp đã thử,
+   kể cả màn hình Retina). Tự làm 3 bước: chụp canvas đúng kích thước host ->
+   cắt thành từng "lát" cao bằng 1 trang giấy -> addImage từng lát vào PDF,
+   sang trang mới nếu còn dư — tự kiểm soát chính xác từng con số. */
+var PDF_PAGE_W_MM=297, PDF_PAGE_H_MM=210, PDF_MARGIN_MM=8; // A4 ngang
+var PDF_SCALE=2;
+
+/* Sửa lệch dòng chữ số/đơn vị bên trong <input> khi html2canvas chụp — html2canvas
+   không canh giữa dọc (vertical-align) nội dung input giống trình duyệt thật.
+   Ép line-height = đúng offsetHeight hiện tại của từng ô để buộc canh giữa đúng.
+   KHÔNG đổi tag input thành div/span vì nhiều rule CSS nhắm theo tag (table.data
+   input{...}, .instr input{...}, .cpu...) chứ không phải theo class. */
+function pdfFixInputAlignment(host){
+  host.querySelectorAll('input').forEach(function(el){
+    var h=el.offsetHeight;
+    if(h>0) el.style.lineHeight=h+'px';
+  });
+}
+
+/* Các phần tử "không được cắt ngang" giữa 2 trang PDF: hàng bảng, khung chốt kết
+   quả, khung điểm số GV... Cắt ngang giữa các phần tử này khiến 1 hàng/khung bị
+   chặt làm đôi giữa cuối trang N và đầu trang N+1. */
+var PDF_NOBREAK_SELECTORS=['tr','.cpitem','.resline','.cpbox','.resbox','.gv-cell','.mean','.rt-bar','.mfrac'];
+
+/* Đo toạ độ top/bottom (đơn vị px canvas, đã nhân scale) của mọi phần tử không
+   được cắt ngang — PHẢI đo bằng getBoundingClientRect() lúc DOM còn ở trạng thái
+   bình thường (trước khi html2canvas chụp), vì sau khi chụp thành ảnh thì không
+   còn biết ranh giới hàng/khung nằm ở đâu nữa. Đo SAU khi pdfFixInputAlignment đã
+   chạy, để toạ độ khớp đúng layout cuối cùng sẽ được chụp. */
+function pdfComputeSafeBreaks(host,scale){
+  var hostRect=host.getBoundingClientRect();
+  var spans=[];
+  PDF_NOBREAK_SELECTORS.forEach(function(sel){
+    host.querySelectorAll(sel).forEach(function(el){
+      var r=el.getBoundingClientRect();
+      var top=(r.top-hostRect.top)*scale, bottom=(r.bottom-hostRect.top)*scale;
+      if(bottom>top) spans.push({top:top,bottom:bottom});
+    });
+  });
+  spans.sort(function(a,b){ return a.top-b.top; });
+  return spans;
+}
+
+/* Nếu điểm cắt mong muốn (desiredEnd, theo chiều cao trang cố định) rơi vào giữa
+   1 span không được cắt, đẩy điểm cắt lên ngay trước phần tử đó (trang hiện tại
+   co lại một chút, phần tử dồn hết sang trang sau). Lặp để xử lý phần tử lồng
+   nhau (tr trong bảng trong section, .cpitem trong .cpbox…). minEnd là giới hạn
+   dưới (vd 40% chiều cao 1 trang) — nếu 1 khối cao hơn cả 1 trang, đẩy lên nữa sẽ
+   tạo trang gần như rỗng, nên đành chấp nhận cắt ngang tại điểm ban đầu. */
+function pdfAdjustSliceEnd(desiredEnd,spans,minEnd){
+  var end=desiredEnd;
+  for(var iter=0;iter<8;iter++){
+    var hit=null;
+    for(var i=0;i<spans.length;i++){
+      var sp=spans[i];
+      if(sp.top<end-0.5 && sp.bottom>end+0.5){ hit=sp; break; }
+    }
+    if(!hit) return end;
+    if(hit.top<=minEnd) return desiredEnd; // khối quá cao — chấp nhận cắt ngang, tránh trang gần rỗng
+    end=hit.top;
+  }
+  return end;
+}
+
+function pdfCaptureAndBuild(host){
+  pdfFixInputAlignment(host);
+  var spans=pdfComputeSafeBreaks(host,PDF_SCALE);
+  return html2canvas(host,{scale:PDF_SCALE, useCORS:true, backgroundColor:'#ffffff', windowWidth:1040, scrollX:0, scrollY:0}).then(function(canvas){
+    var contentWmm=PDF_PAGE_W_MM-PDF_MARGIN_MM*2;
+    var contentHmm=PDF_PAGE_H_MM-PDF_MARGIN_MM*2;
+    var pxPerMm=canvas.width/contentWmm;
+    var sliceHeightPx=Math.max(1,Math.floor(contentHmm*pxPerMm));
+    var minSliceHpx=Math.floor(sliceHeightPx*0.4); // giới hạn dưới: 40% 1 trang chuẩn
+
+    var JsPdfCtor=(window.jspdf&&window.jspdf.jsPDF)?window.jspdf.jsPDF:window.jsPDF;
+    var doc=new JsPdfCtor({unit:'mm', format:'a4', orientation:'landscape'});
+
+    var y=0, first=true;
+    while(y<canvas.height){
+      var desiredEnd=Math.min(y+sliceHeightPx, canvas.height);
+      var sliceEnd=desiredEnd;
+      if(desiredEnd<canvas.height){
+        sliceEnd=pdfAdjustSliceEnd(desiredEnd, spans, y+minSliceHpx);
+      }
+      var sliceH=Math.min(canvas.height-y, Math.max(1,Math.round(sliceEnd-y)));
+      var sliceCanvas=document.createElement('canvas');
+      sliceCanvas.width=canvas.width; sliceCanvas.height=sliceH;
+      sliceCanvas.getContext('2d').drawImage(canvas,0,y,canvas.width,sliceH,0,0,canvas.width,sliceH);
+      var imgData=sliceCanvas.toDataURL('image/jpeg',0.95);
+      if(!first) doc.addPage();
+      doc.addImage(imgData,'JPEG',PDF_MARGIN_MM,PDF_MARGIN_MM,contentWmm,sliceH/pxPerMm);
+      first=false;
+      y+=sliceH;
+    }
+    return doc;
+  });
+}
+/* Đợi biểu đồ Chart.js (nếu bài có) vẽ xong khung hình rồi mới chụp — Chart.js
+   vẽ không hoàn toàn đồng bộ ngay trong cùng 1 tick. */
+function pdfWaitChartsPaint(){ return new Promise(function(res){ setTimeout(res,450); }); }
+
+function pdfInjectGradeLine(host,grade){
+  var cell=host.querySelector('.gv-cell');
+  if(!cell) return;
+  var div=document.createElement('div');
+  div.style.cssText='font-family:var(--ui);font-size:11.5px;font-weight:700;color:#0576b8;margin-bottom:6px;';
+  div.textContent='Điểm: '+((grade!=null&&grade!=='')?(grade+'/20'):'Chưa chấm');
+  cell.insertBefore(div,cell.firstChild);
+}
+
+/* Dựng 1 bản báo cáo ẩn (chế độ 'view') ngoài màn hình, sẵn sàng để chụp PDF.
+   Trả về {host, restore} — host là phần tử chứa nội dung, restore() phải được
+   gọi sau khi chụp xong (hoặc khi lỗi) để dọn dẹp và trả lại id "docRoot" cũ. */
+function pdfBuildOffscreenDoc(course,lab,data,grade){
+  var mod=getLabModule(course,lab);
+  if(!mod) return null;
+  var prevLive=document.getElementById('docRoot');
+  if(prevLive) prevLive.id='docRoot__live';
+  var host=document.createElement('div');
+  host.id='docRoot';
+  host.className='pdf-host';
+  /* Định vị off-screen (position:absolute, toạ độ âm) — đã kiểm chứng thực
+     tế là AN TOÀN với html2canvas gọi trực tiếp (không qua html2pdf.js nữa),
+     nên không còn cần "lộ" tạm ở cuối trang như trước; host không hiện ra
+     trên màn hình trong lúc xuất PDF. */
+  host.style.cssText='position:absolute;left:-10000px;top:0;width:1040px;background:#fff;';
+  document.body.appendChild(host);
+  host.innerHTML=mod.buildDoc('view');
+  initDoc(true,false);
+  if(data) loadDocData(data);
+  if(mod.afterRender){ try{ mod.afterRender('view'); }catch(e){ console.error('afterRender lỗi khi xuất PDF:',e); } }
+  pdfInjectGradeLine(host,grade);
+  return {
+    host:host,
+    restore:function(){
+      if(host.parentNode) document.body.removeChild(host);
+      if(prevLive) prevLive.id='docRoot';
+    }
+  };
+}
+
+/* Xuất PDF cho đúng 1 báo cáo — dùng cho cả nút "Tải PDF" bên sinh viên lẫn
+   bên GV (màn hình chấm bài). Luôn dựng bản 'view' riêng, không phụ thuộc
+   báo cáo đang hiển thị trên màn hình đang ở chế độ nào. */
+function exportReportPdf(gid,course,lab){
+  var mod=getLabModule(course,lab);
+  if(!mod){ alert('Bài này chưa có mẫu báo cáo (module).'); return; }
+  var g=groupOf(gid);
+  var tId=showToast('Đang tạo file PDF…','loading');
+  ensureReportData(gid,course,lab).then(function(data){
+    var r=reportOf(gid,course,lab);
+    var built=pdfBuildOffscreenDoc(course,lab,data,r?r.grade:null);
+    if(!built){ updateToast(tId,'Không dựng được nội dung báo cáo.','error'); return; }
+    return pdfWaitChartsPaint().then(function(){
+      var filename=pdfFileName(course, g?g.name:gid, lab);
+      return pdfCaptureAndBuild(built.host).then(function(doc){ doc.save(filename); });
+    }).then(function(){
+      built.restore();
+      updateToast(tId,'Đã tạo file PDF.','success');
+    }).catch(function(err){
+      built.restore();
+      throw err;
+    });
+  }).catch(function(err){
+    updateToast(tId,'Xuất PDF thất bại — kiểm tra mạng và thử lại.','error');
+    console.error(err);
+  });
+}
+
+/* Xuất hàng loạt — dùng ở màn hình "Quản lý bài nộp": lấy đúng danh sách báo
+   cáo đang lọc theo môn/lớp trên màn hình đó (chỉ báo cáo đã nộp/đã chấm),
+   dựng lần lượt (không làm song song, tránh đụng id "docRoot"), gộp tất cả
+   thành 1 file .zip rồi tải về — mỗi bài 1 file PDF riêng bên trong. */
+function exportSubmissionsPdfZip(rows){
+  if(!rows||rows.length===0){ alert('Không có báo cáo đã nộp nào khớp bộ lọc để xuất PDF.'); return; }
+  var btn=document.getElementById('btnExportPdfZip');
+  if(btn) btn.disabled=true;
+  var tId=showToast('Đang tạo PDF: 0/'+rows.length+'…','loading');
+  var zip=new JSZip();
+  var i=0;
+  function finish(){
+    updateToast(tId,'Đang nén file zip…','loading');
+    zip.generateAsync({type:'blob'}).then(function(blob){
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement('a');
+      var p=function(n){return n<10?'0'+n:''+n;}; var d=new Date();
+      a.href=url; a.download='BaoCao_PDF_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.zip';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){URL.revokeObjectURL(url);},4000);
+      if(btn) btn.disabled=false;
+      updateToast(tId,'Đã xuất '+rows.length+' file PDF (gộp trong 1 file zip).','success');
+    }).catch(function(err){
+      if(btn) btn.disabled=false;
+      updateToast(tId,'Nén file zip thất bại.','error');
+      console.error(err);
+    });
+  }
+  function next(){
+    if(i>=rows.length){ finish(); return; }
+    var r=rows[i];
+    ensureReportData(r.groupId,r.course,r.lab).then(function(data){
+      var built=pdfBuildOffscreenDoc(r.course,r.lab,data,r.grade);
+      if(!built){ i++; next(); return; }
+      return pdfWaitChartsPaint().then(function(){
+        return pdfCaptureAndBuild(built.host);
+      }).then(function(doc){
+        built.restore();
+        var blob=doc.output('blob');
+        var g=groupOf(r.groupId);
+        zip.file(pdfFileName(r.course, g?g.name:r.groupId, r.lab), blob);
+        i++;
+        updateToast(tId,'Đang tạo PDF: '+i+'/'+rows.length+'…','loading');
+        next();
+      }).catch(function(err){
+        built.restore();
+        console.error('Lỗi xuất PDF cho nhóm '+r.groupId+' bài '+r.lab+':',err);
+        i++; next(); // bỏ qua báo cáo lỗi, tiếp tục các báo cáo còn lại
+      });
+    }).catch(function(err){
+      console.error('Không tải được dữ liệu báo cáo:',err);
+      i++; next();
+    });
+  }
+  next();
+}
+/* Nút "Xuất PDF" ở màn hình Quản lý bài nộp — lấy đúng bộ lọc môn/lớp đang
+   chọn trên màn hình đó (S.subCourse / S.subClass), chỉ xuất báo cáo đã nộp
+   hoặc đã chấm (báo cáo còn "Chưa làm"/"Đang lưu tạm" thì bỏ qua). */
+function renderSubmissionsExportPdf(){
+  var rows=DB.reports.filter(function(r){
+    if(r.status!=='submitted'&&r.status!=='graded') return false;
+    if(S.subCourse && r.course!==S.subCourse) return false;
+    if(S.subClass){ var g=groupOf(r.groupId); if(!g||g.classId!==S.subClass) return false; }
+    return !!getLabModule(r.course,r.lab);
+  }).sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
+  exportSubmissionsPdfZip(rows);
+}
 
 /* =================== ADMIN =================== */
 function goAdmin(tab){
   if(tab)S.adminTab=tab;showFab(false);S.gradeCtx=null;
-  var h='<h1 class="page-title">Quản trị hệ thống</h1>';
-  h+='<p class="page-sub">Quản lý bài nộp, chấm điểm, nhóm sinh viên, tài khoản và template.</p>';
+  var pending=DB.reports.filter(function(r){return r.status==='submitted';}).length;
+  var nGroups=DB.groups.length;
+  var h='<div class="hero">'+heroArt()
+    +'<h1>Xin chào, '+S.user.name+'</h1>'
+    +'<p class="hsub">Bảng điều khiển giảng viên — Bộ môn Vật lý, EIU</p>'
+    +'<div class="hmeta">'
+    +'<span class="hchip">'+ic('inbox')+'Chờ chấm: '+pending+'</span>'
+    +'<span class="hchip">'+ic('users')+'Nhóm: '+nGroups+'</span>'
+    +'</div></div>';
   h+='<div class="admin-tabs">';
   [['submissions','Quản lý bài nộp'],['grading','Chấm bài'],['groups','Quản lý nhóm'],['accounts','Tài khoản sinh viên'],['templates','Quản lý template']].forEach(function(t){
     h+='<button class="admin-tab'+(S.adminTab===t[0]?' active':'')+'" onclick="goAdmin(\''+t[0]+'\')">'+t[1]+'</button>';
@@ -1002,20 +1664,66 @@ function goAdmin(tab){
   ({submissions:renderSubmissions,grading:renderGrading,groups:renderGroups,accounts:renderAccounts,templates:renderTemplates})[S.adminTab]();
 }
 
+function switchSubCourse(code){ S.subCourse=code; S.subClass=null; renderSubmissions(); }
+function switchSubClass(cid){ S.subClass=cid||null; renderSubmissions(); }
+
 function renderSubmissions(){
   var h='<div class="alert info">Thời gian nộp lấy theo <b>giờ máy chủ</b> khi sinh viên bấm nộp — không phụ thuộc đồng hồ máy sinh viên.</div>';
-  h+='<div class="panel"><div class="panel-head"><h3>Danh sách báo cáo</h3><span class="note">Bấm vào dòng để xem chi tiết nhóm, thành viên và tình trạng ghi tên</span></div>';
+
+  /* ---- Tầng lọc 1: theo môn ---- */
+  h+='<div class="admin-tabs" style="margin-bottom:12px;">';
+  h+='<button class="admin-tab'+(!S.subCourse?' active':'')+'" onclick="switchSubCourse(null)">Tất cả</button>';
+  DB.courses.forEach(function(c){
+    h+='<button class="admin-tab'+(S.subCourse===c.code?' active':'')+'" onclick="switchSubCourse(\''+c.code+'\')">'+c.code+'</button>';
+  });
+  h+='</div>';
+
+  /* ---- Tầng lọc 2: theo lớp cụ thể trong môn đã chọn (lấy từ Quản lý nhóm) ---- */
+  var classOptions=[];
+  if(S.subCourse){
+    classOptions=DB.classes.filter(function(c){return c.course===S.subCourse;});
+    h+='<div class="actionbar" style="margin-bottom:16px;">';
+    h+='<select onchange="switchSubClass(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
+    h+='<option value="">Tất cả lớp ('+S.subCourse+')</option>';
+    classOptions.forEach(function(c){
+      h+='<option value="'+c.id+'"'+(S.subClass===c.id?' selected':'')+'>'+c.name+'</option>';
+    });
+    h+='</select>';
+    h+='<div class="spacer"></div></div>';
+    if(classOptions.length===0){
+      h+='<div class="alert warn">Môn '+S.subCourse+' chưa có lớp nào. Tạo lớp ở tab "Quản lý nhóm" trước.</div>';
+    }
+  }
+
+  /* ---- Lọc danh sách báo cáo theo 2 tầng trên ---- */
+  var rows=DB.reports.filter(function(r){
+    if(S.subCourse && r.course!==S.subCourse) return false;
+    if(S.subClass){
+      var g=groupOf(r.groupId);
+      if(!g || g.classId!==S.subClass) return false;
+    }
+    return true;
+  }).sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
+
+  var filterNote = S.subCourse ? (S.subCourse+(S.subClass&&classOf(S.subClass)?' · '+classOf(S.subClass).name:' · tất cả lớp')) : 'tất cả môn';
+  h+='<div class="actionbar" style="margin-bottom:4px;"><div class="spacer"></div>';
+  h+='<button id="btnExportPdfZip" class="btn-ghost btn-sm" onclick="renderSubmissionsExportPdf()">Xuất PDF (theo bộ lọc, .zip)</button></div>';
+  h+='<p class="hint" style="text-align:right;margin-top:-6px;">Chỉ gồm báo cáo đã nộp/đã chấm, đúng như sinh viên đã nộp (không kèm khung đối chiếu của GV).</p>';
+  h+='<div class="panel"><div class="panel-head"><h3>Danh sách báo cáo</h3><span class="note">'+filterNote+' · Bấm vào dòng để xem chi tiết nhóm, thành viên và tình trạng ghi tên</span></div>';
   h+='<div class="panel-body flush"><table class="list"><thead><tr>'
    +'<th>Môn</th><th>Bài</th><th>Nhóm</th><th>Tình trạng</th><th>Tên trong BC</th><th>Sửa lần cuối</th><th>Thời gian nộp</th><th>Điểm</th>'
    +'</tr></thead><tbody>';
-  var rows=DB.reports.slice().sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
+  if(rows.length===0)h+='<tr><td colspan="8" class="muted tiny" style="text-align:center;padding:20px;">Không có báo cáo nào khớp bộ lọc.</td></tr>';
+  var stripe=0, prevGroup=null;
   rows.forEach(function(r){
+    if(r.groupId!==prevGroup){ stripe=1-stripe; prevGroup=r.groupId; }
+    var rowBg=stripe? ' style="background:var(--surface);"' : '';
     var g=groupOf(r.groupId),ms=membersOf(r.groupId),mc=checkMembers(r);
-    h+='<tr class="clickable" onclick="showSubDetail(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">';
+    h+='<tr class="clickable"'+rowBg+' onclick="showSubDetail(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">';
     h+='<td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+(g?g.name:r.groupId)+'</td>';
     h+='<td><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></td>';
-    h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">—</span>'
-      :'<span style="color:'+(mc.missing.length>0?'#a02c26':'#2c6b3f')+';">'+mc.credited.length+'/'+ms.length+'</span>')+'</td>';
+    h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">— (xem chi tiết)</span>'
+      :'<span style="color:'+(mc.missing.length>0?'#c62828':'#007a52')+';">'+mc.credited.length+'/'+ms.length+'</span>')+'</td>';
     h+='<td class="tiny muted">'+fmtDT(r.lastEditAt)+'<br>'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td>';
     h+='<td class="tiny muted">'+fmtDT(r.submittedAt)+'</td>';
     h+='<td>'+(r.grade!=null?'<b>'+r.grade+'</b>/20':'<span class="tiny muted">—</span>')+'</td></tr>';
@@ -1024,57 +1732,130 @@ function renderSubmissions(){
   document.getElementById('adminBody').innerHTML=h;
 }
 function showSubDetail(gid,course,lab){
-  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
-  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">';
-  h+='<div class="modal-head"><h3>'+course+' — Bài '+lab+' — '+g.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
-  h+='<div class="kv"><span class="k">Tình trạng</span><span><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></span></div>';
-  h+='<div class="kv"><span class="k">Ca học</span><span>'+g.session+'</span></div>';
-  h+='<div class="kv"><span class="k">Sửa lần cuối</span><span>'+fmtDT(r.lastEditAt)+(r.lastEditBy?' — '+userName(r.lastEditBy):'')+'</span></div>';
-  h+='<div class="kv"><span class="k">Thời gian nộp (giờ máy chủ)</span><span>'+fmtDT(r.submittedAt)+'</span></div>';
-  h+='<div class="kv"><span class="k">Điểm</span><span>'+(r.grade!=null?'<b>'+r.grade+'</b>/20':'Chưa chấm')+'</span></div>';
-  h+='<div style="margin-top:16px;"><div style="font-size:12px;color:#4a5570;margin-bottom:7px;">Thành viên nhóm và tình trạng ghi tên trong báo cáo</div>';
-  h+='<table class="list" style="border:1px solid #e8e5db;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:140px;">Có tên trong BC</th></tr></thead><tbody>';
-  ms.forEach(function(m){
-    var ok=mc.credited.some(function(x){return x.id===m.id;});
-    h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
-    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">Không — 0 điểm</span>')+'</td></tr>';
+  document.getElementById('modalHost').innerHTML='<div class="modal-bg"><div class="modal" style="max-width:340px;"><div class="modal-body" style="text-align:center;padding:30px;">Đang tải dữ liệu…</div></div></div>';
+  ensureReportData(gid,course,lab).then(function(){
+    var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
+    var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">';
+    h+='<div class="modal-head"><h3>'+course+' — Bài '+lab+' — '+g.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+    h+='<div class="kv"><span class="k">Tình trạng</span><span><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></span></div>';
+    h+='<div class="kv"><span class="k">Ca học</span><span>'+g.session+'</span></div>';
+    h+='<div class="kv"><span class="k">Sửa lần cuối</span><span>'+fmtDT(r.lastEditAt)+(r.lastEditBy?' — '+userName(r.lastEditBy):'')+'</span></div>';
+    h+='<div class="kv"><span class="k">Thời gian nộp (giờ máy chủ)</span><span>'+fmtDT(r.submittedAt)+'</span></div>';
+    h+='<div class="kv"><span class="k">Điểm</span><span>'+(r.grade!=null?'<b>'+r.grade+'</b>/20':'Chưa chấm')+'</span></div>';
+    h+='<div style="margin-top:16px;"><div style="font-size:12px;color:#565f68;margin-bottom:7px;">Thành viên nhóm và tình trạng ghi tên trong báo cáo</div>';
+    h+='<table class="list" style="border:1px solid #e6ebef;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:140px;">Có tên trong BC</th></tr></thead><tbody>';
+    ms.forEach(function(m){
+      var ok=mc.credited.some(function(x){return x.id===m.id;});
+      h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
+      h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#fdecec;color:#c62828;border-color:#f0b3ae;">Không — 0 điểm</span>')+'</td></tr>';
+    });
+    h+='</tbody></table>';
+    if(mc.unknown.length>0)
+      h+='<div class="alert warn" style="margin-top:12px;"><b>Tên trong báo cáo không khớp danh sách nhóm:</b> '+mc.unknown.join(', ')+'</div>';
+    h+='</div></div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button>';
+    if(r.status==='submitted'||r.status==='graded'){
+      h+='<button class="btn-ghost" onclick="unlockReport(\''+gid+'\',\''+course+'\','+lab+')">Mở khóa cho sửa lại</button>';
+      h+='<button class="btn-primary" onclick="closeModal();openGradeView(\''+gid+'\',\''+course+'\','+lab+')">Mở bài để chấm</button>';
+    }
+    h+='</div></div></div>';
+    document.getElementById('modalHost').innerHTML=h;
+  }).catch(function(err){
+    document.getElementById('modalHost').innerHTML='';
+    alert('Không tải được dữ liệu báo cáo — kiểm tra mạng và thử lại.');
+    console.error(err);
   });
-  h+='</tbody></table>';
-  if(mc.unknown.length>0)
-    h+='<div class="alert warn" style="margin-top:12px;"><b>Tên trong báo cáo không khớp danh sách nhóm:</b> '+mc.unknown.join(', ')+'</div>';
-  h+='</div></div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button>';
-  if(r.status==='submitted'||r.status==='graded'){
-    h+='<button class="btn-ghost" onclick="unlockReport(\''+gid+'\',\''+course+'\','+lab+')">Mở khóa cho sửa lại</button>';
-    h+='<button class="btn-primary" onclick="closeModal();openGradeView(\''+gid+'\',\''+course+'\','+lab+')">Mở bài để chấm</button>';
-  }
-  h+='</div></div></div>';
-  document.getElementById('modalHost').innerHTML=h;
 }
 function unlockReport(gid,course,lab){
-  var r=reportOf(gid,course,lab);r.status='draft';r.submittedAt=null;closeModal();goAdmin('submissions');
+  var tId=showToast('Đang mở khóa báo cáo…','loading');
+  gasPost('unlockReport',{groupId:gid,course:course,lab:lab}).then(function(res){
+    if(!res||!res.ok){
+      updateToast(tId,'Không mở khóa được — kiểm tra đã thêm action "unlockReport" vào Apps Script chưa.','error');
+      return;
+    }
+    var r=reportOf(gid,course,lab); if(r){ r.status='draft'; r.submittedAt=null; }
+    updateToast(tId,'Đã mở khóa báo cáo.','success');
+    closeModal(); goAdmin('submissions');
+  }).catch(function(err){
+    updateToast(tId,'Không kết nối được máy chủ.','error');
+    console.error(err);
+  });
 }
 
+function switchGradeCourse(code){ S.subCourse=code; S.subClass=null; renderGrading(); }
+function switchGradeClass(cid){ S.subClass=cid||null; renderGrading(); }
+function switchGradeStatus(st){ S.gradeStatusFilter=st; renderGrading(); }
+
 function renderGrading(){
-  var subs=DB.reports.filter(function(r){return r.status==='submitted'||r.status==='graded';});
+  if(!S.gradeStatusFilter) S.gradeStatusFilter='submitted';
   var h='<div class="alert info">Mỗi bài <b>20 điểm</b> — tổng 5 bài là <b>100 điểm</b>. Khi mở bài để chấm, hệ thống hiển thị <b>giá trị tự tính từ bảng số liệu của sinh viên</b> ngay cạnh mỗi ô chốt để đối chiếu nhanh.</div>';
-  h+='<div class="panel"><div class="panel-head"><h3>Báo cáo đã nộp</h3><span class="note">'+subs.length+' báo cáo</span></div>';
+
+  /* ---- Lọc theo môn (tab) + lớp (dropdown) — đồng bộ với tab Quản lý bài nộp ---- */
+  h+='<div class="admin-tabs" style="margin-bottom:12px;">';
+  h+='<button class="admin-tab'+(!S.subCourse?' active':'')+'" onclick="switchGradeCourse(null)">Tất cả</button>';
+  DB.courses.forEach(function(c){
+    h+='<button class="admin-tab'+(S.subCourse===c.code?' active':'')+'" onclick="switchGradeCourse(\''+c.code+'\')">'+c.code+'</button>';
+  });
+  h+='</div>';
+
+  var classOptions=[];
+  h+='<div class="actionbar" style="margin-bottom:16px;flex-wrap:wrap;">';
+  if(S.subCourse){
+    classOptions=DB.classes.filter(function(c){return c.course===S.subCourse;});
+    h+='<select onchange="switchGradeClass(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
+    h+='<option value="">Tất cả lớp ('+S.subCourse+')</option>';
+    classOptions.forEach(function(c){ h+='<option value="'+c.id+'"'+(S.subClass===c.id?' selected':'')+'>'+c.name+'</option>'; });
+    h+='</select>';
+  }
+  h+='<select onchange="switchGradeStatus(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
+  h+='<option value="submitted"'+(S.gradeStatusFilter==='submitted'?' selected':'')+'>Chưa chấm</option>';
+  h+='<option value="graded"'+(S.gradeStatusFilter==='graded'?' selected':'')+'>Đã chấm</option>';
+  h+='<option value="all"'+(S.gradeStatusFilter==='all'?' selected':'')+'>Tất cả</option>';
+  h+='</select>';
+  h+='<div class="spacer"></div>';
+  h+='<button class="btn-ghost btn-sm" onclick="exportGradesExcel()">Xuất bảng điểm (Excel)</button>';
+  h+='</div>';
+  if(S.subCourse && classOptions.length===0){
+    h+='<div class="alert warn">Môn '+S.subCourse+' chưa có lớp nào. Tạo lớp ở tab "Quản lý nhóm" trước.</div>';
+  }
+
+  var subs=DB.reports.filter(function(r){
+    if(r.status!=='submitted'&&r.status!=='graded') return false;
+    if(S.gradeStatusFilter!=='all' && r.status!==S.gradeStatusFilter) return false;
+    if(S.subCourse && r.course!==S.subCourse) return false;
+    if(S.subClass){ var g=groupOf(r.groupId); if(!g||g.classId!==S.subClass) return false; }
+    return true;
+  }).sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
+
+  h+='<div class="panel"><div class="panel-head"><h3>Báo cáo</h3><span class="note">'+subs.length+' báo cáo khớp bộ lọc</span></div>';
   h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Môn</th><th>Bài</th><th>Nhóm</th><th>Nộp lúc</th><th>Điểm /20</th><th style="width:130px;"></th></tr></thead><tbody>';
-  if(subs.length===0)h+='<tr><td colspan="6" class="muted" style="padding:20px;text-align:center;">Chưa có báo cáo nào được nộp.</td></tr>';
+  if(subs.length===0)h+='<tr><td colspan="6" class="muted" style="padding:20px;text-align:center;">Không có báo cáo nào khớp bộ lọc.</td></tr>';
+  var stripe=0, prevGroup=null;
   subs.forEach(function(r){
+    if(r.groupId!==prevGroup){ stripe=1-stripe; prevGroup=r.groupId; }
+    var rowBg=stripe? ' style="background:var(--surface);"' : '';
     var g=groupOf(r.groupId);
-    h+='<tr><td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+g.name+'</td>';
+    h+='<tr'+rowBg+'><td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+(g?g.name:r.groupId)+'</td>';
     h+='<td class="tiny muted">'+fmtDT(r.submittedAt)+'</td>';
     h+='<td>'+(r.grade!=null?'<b>'+r.grade+'</b>':'<span class="muted tiny">chưa chấm</span>')+'</td>';
     h+='<td><button class="btn-ghost btn-sm" onclick="openGradeView(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">Mở chấm</button></td></tr>';
   });
   h+='</tbody></table></div></div>';
 
-  /* Bảng tổng điểm theo nhóm */
-  h+='<div class="panel"><div class="panel-head"><h3>Tổng điểm theo nhóm</h3><span class="note">5 bài × 20 điểm = 100 điểm</span></div>';
+  /* Bảng tổng điểm theo nhóm — lọc theo đúng môn/lớp đang chọn ở trên */
+  var groupsForTotal=DB.groups.filter(function(g){
+    if(S.subCourse && g.course!==S.subCourse) return false;
+    if(S.subClass && g.classId!==S.subClass) return false;
+    return true;
+  }).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
+
+  h+='<div class="panel"><div class="panel-head"><h3>Tổng điểm theo nhóm</h3>';
+  h+='<span class="note">'+(S.subCourse?S.subCourse+(S.subClass&&classOf(S.subClass)?' · '+classOf(S.subClass).name:''):'tất cả môn')+' · 5 bài × 20 điểm = 100 điểm</span>';
+  h+='</div>';
   h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Nhóm</th><th>Môn</th>';
   for(var i=1;i<=5;i++)h+='<th style="width:70px;">Bài '+i+'</th>';
   h+='<th style="width:90px;">Tổng /100</th></tr></thead><tbody>';
-  DB.groups.forEach(function(g){
+  if(groupsForTotal.length===0)h+='<tr><td colspan="8" class="muted tiny" style="text-align:center;padding:20px;">Không có nhóm nào khớp bộ lọc.</td></tr>';
+  groupsForTotal.forEach(function(g){
     var tot=0,any=false;
     h+='<tr><td><b>'+g.name+'</b></td><td class="tiny muted">'+g.course+'</td>';
     for(var i=1;i<=5;i++){
@@ -1089,28 +1870,87 @@ function renderGrading(){
   document.getElementById('adminBody').innerHTML=h;
 }
 
+/* ---- Xuất bảng điểm ra Excel (để nhập lên hệ thống của trường) ----
+   Điểm mỗi sinh viên = điểm nhóm của bài đó, NHƯNG chỉ tính nếu tên sinh viên
+   có trong báo cáo (đúng quy ước: không ghi tên = không có điểm bài đó). */
+function exportGradesExcel(){
+  var tId=showToast('Đang tổng hợp điểm để xuất file…','loading');
+  var graded=DB.reports.filter(function(r){return r.status==='graded';});
+  Promise.all(graded.map(function(r){ return ensureReportData(r.groupId,r.course,r.lab); }))
+    .then(function(){
+      var students=DB.users.filter(function(u){return u.role==='student';})
+        .slice().sort(function(a,b){return a.id.localeCompare(b.id);});
+
+      var header=['Tài khoản','Họ tên','Lớp','Nhóm','Bài 1','Bài 2','Bài 3','Bài 4','Bài 5','Tổng /100'];
+      var rows=[header];
+
+      students.forEach(function(u){
+        var g=groupOf(u.groupId);
+        var cls=g?classOf(g.classId):null;
+        var scores=[1,2,3,4,5].map(function(labNo){
+          if(!g) return '';
+          var r=reportOf(g.id,g.course,labNo);
+          if(!r||r.grade==null||r.grade==='') return '';
+          var mc=checkMembers(r);
+          var credited=mc.credited.some(function(x){return x.id===u.id;});
+          return credited?Number(r.grade):0;
+        });
+        var hasAnyGrade=scores.some(function(s){return typeof s==='number';});
+        var total=hasAnyGrade?scores.reduce(function(a,b){return a+(typeof b==='number'?b:0);},0):'';
+        rows.push([u.id,u.name,cls?cls.name:'',g?g.name:''].concat(scores).concat([total]));
+      });
+
+      var ws=XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols']=[{wch:16},{wch:26},{wch:16},{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:10}];
+      var wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,ws,'Bảng điểm');
+
+      var p=function(n){return n<10?'0'+n:''+n;};
+      var d=new Date();
+      var filename='BangDiem_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.xlsx';
+      XLSX.writeFile(wb,filename);
+      updateToast(tId,'Đã xuất file '+filename,'success');
+    })
+    .catch(function(err){
+      updateToast(tId,'Xuất file thất bại — kiểm tra mạng và thử lại.','error');
+      console.error(err);
+    });
+}
+
 /* ---- Màn hình chấm: xem toàn bộ báo cáo + đối chiếu ---- */
 function openGradeView(gid,course,lab){
   S.gradeCtx={gid:gid,course:course,lab:lab};
   var mod=getLabModule(course,lab);
   if(!mod){ alert('Bài này chưa có module chấm điểm.'); return; }
-  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
   showFab(false);
+  setView('<div class="alert info">Đang tải nội dung báo cáo…</div>');
+
+  ensureReportData(gid,course,lab).then(function(){
+    renderGradeView(gid,course,lab,mod);
+  }).catch(function(err){
+    setView('<div class="alert bad">Không tải được nội dung báo cáo — kiểm tra mạng. '
+      +'<button class="btn-ghost btn-sm" onclick="openGradeView(\''+gid+'\',\''+course+'\','+lab+')">Thử lại</button></div>');
+    console.error(err);
+  });
+}
+function renderGradeView(gid,course,lab,mod){
+  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
 
   var h='<div class="crumbs"><a onclick="goAdmin(\'grading\')">Chấm bài</a> › '+course+' Bài '+lab+' › '+g.name+'</div>';
   h+='<div class="actionbar"><div>';
   h+='<div style="font-size:16px;font-weight:600;">Chấm bài — '+g.name+' · Bài '+lab+'</div>';
   h+='<div class="tiny muted" style="margin-top:3px;">Nộp lúc '+fmtDT(r.submittedAt)+' · Sửa cuối bởi '+(r.lastEditBy?userName(r.lastEditBy):'—')+'</div>';
   h+='</div><div class="spacer"></div>';
+  h+='<button class="btn-ghost" onclick="exportReportPdf(\''+gid+'\',\''+course+'\','+lab+')">Tải PDF</button>';
   h+='<button class="btn-ghost" onclick="goAdmin(\'grading\')">Quay lại danh sách</button></div>';
 
   h+='<div class="panel"><div class="panel-body" style="padding:12px 16px;">';
-  h+='<div style="font-size:12px;color:#4a5570;margin-bottom:8px;">Thành viên được tính điểm bài này</div>';
-  h+='<table class="list" style="border:1px solid #e8e5db;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:150px;">Tên trong báo cáo</th></tr></thead><tbody>';
+  h+='<div style="font-size:12px;color:#565f68;margin-bottom:8px;">Thành viên được tính điểm bài này</div>';
+  h+='<table class="list" style="border:1px solid #e6ebef;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:150px;">Tên trong báo cáo</th></tr></thead><tbody>';
   ms.forEach(function(m){
     var ok=mc.credited.some(function(x){return x.id===m.id;});
     h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
-    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">Không — 0 điểm</span>')+'</td></tr>';
+    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#fdecec;color:#c62828;border-color:#f0b3ae;">Không — 0 điểm</span>')+'</td></tr>';
   });
   h+='</tbody></table>';
   if(mc.unknown.length>0)h+='<div class="alert warn" style="margin:10px 0 0;"><b>Tên lạ trong báo cáo:</b> '+mc.unknown.join(', ')+'</div>';
@@ -1121,15 +1961,16 @@ function openGradeView(gid,course,lab){
 
   h+='<div class="gradebar">';
   h+='<div class="gfield"><label>Điểm bài này (tối đa 20)</label><input id="gScore" class="score-in" value="'+(r.grade!=null?r.grade:'')+'" placeholder="0 – 20"></div>';
-  h+='<div style="flex:1 1 300px;"><label style="display:block;font-size:11px;color:#4a5570;margin-bottom:4px;">Nhận xét (hiện trong ô "Nhận xét của GV" ở báo cáo)</label>';
+  h+='<div style="flex:1 1 300px;"><label style="display:block;font-size:11px;color:#565f68;margin-bottom:4px;">Nhận xét (hiện trong ô "Nhận xét của GV" ở báo cáo)</label>';
   h+='<textarea id="gNote" class="note-in"></textarea></div>';
-  h+='<div class="gfield"><button class="btn-primary" onclick="saveGradeInline()">Lưu điểm &amp; nhận xét</button></div>';
+  h+='<div class="gfield"><span id="gSaveState" class="tiny muted" style="display:block;margin-bottom:4px;"></span><button class="btn-primary" onclick="saveGradeInline()">'+ic('save')+'Lưu điểm &amp; nhận xét</button></div>';
   h+='</div>';
 
   setView(h,true);
   initDoc(true,true);
   if(r.data)loadDocData(r.data);
   fillCalcBoxes(r.data,mod);
+  if(mod.afterRender){ try{ mod.afterRender('grade'); }catch(e){ console.error('afterRender lỗi:',e); } }
   var nt=document.getElementById('gNote');
   var gv=document.querySelector('#docRoot [data-f="info-gvnote"]');
   if(nt&&gv)nt.value=gv.innerText||'';
@@ -1145,9 +1986,29 @@ function saveGradeInline(){
   if(!r.data)r.data={fields:{},math:{},html:{}};
   if(!r.data.html)r.data.html={};
   r.data.html['info-gvnote']=note.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
-  r.grade=sc===''?null:nv;
-  if(sc!=='')r.status='graded';
-  goAdmin('grading');
+
+  var grade = sc===''?'':nv;
+  var st=document.getElementById('gSaveState');
+  var btn=document.querySelector('.gradebar .btn-primary');
+  if(st) st.textContent='Đang lưu…';
+  if(btn) btn.disabled=true;
+  var tId=showToast('Đang lưu điểm…','loading');
+
+  gasPost('saveGrade',{groupId:c.gid, course:c.course, lab:c.lab, grade:grade, dataJSON:JSON.stringify(r.data)})
+    .then(function(res){
+      if(btn) btn.disabled=false;
+      if(!res||!res.ok){ if(st) st.textContent='Lưu thất bại — thử lại'; updateToast(tId,'Lưu điểm thất bại — thử lại.','error'); return; }
+      r.grade = sc===''?null:nv;
+      if(sc!=='') r.status='graded';
+      updateToast(tId,'Đã lưu điểm.','success');
+      goAdmin('grading');
+    })
+    .catch(function(err){
+      if(btn) btn.disabled=false;
+      if(st) st.textContent='Không kết nối được máy chủ';
+      updateToast(tId,'Không kết nối được máy chủ.','error');
+      console.error(err);
+    });
 }
 
 /* ---- Quản lý nhóm ---- */
@@ -1155,46 +2016,124 @@ function renderGroups(){
   if(DB.classes.length>0 && !DB.classes.some(function(c){return c.id===S.classTab;})){
     S.classTab=DB.classes[0].id;
   }
-  var h='<div class="alert info">Mỗi <b>Lớp</b> là một lớp học phần thực tế (VD: PHYS101.1 học Thứ 3). Trong mỗi lớp có nhiều <b>Nhóm</b> làm báo cáo — chỉ sinh viên cùng nhóm mới xem/sửa được báo cáo của nhóm đó. Chỉ thêm được sinh viên <b>đã có tài khoản</b>.</div>';
+  var h='<div class="alert info">Mỗi <b>Lớp</b> là một lớp học phần thực tế (VD: PHYS 102 (V1-03)). Trong mỗi lớp có nhiều <b>Nhóm</b> làm báo cáo — chỉ sinh viên cùng nhóm mới xem/sửa được báo cáo của nhóm đó. Chỉ thêm được sinh viên <b>đã có tài khoản</b>.</div>';
   h+='<div class="admin-tabs" style="margin-bottom:16px;">';
   DB.classes.forEach(function(c){
     h+='<button class="admin-tab'+(S.classTab===c.id?' active':'')+'" onclick="switchClassTab(\''+c.id+'\')">'+c.name+'</button>';
   });
-  h+='<button class="admin-tab" style="color:#1f4b99;" onclick="openAddClass()">+ Thêm lớp</button>';
+  h+='<button class="admin-tab" style="color:#0693e3;" onclick="openAddClass()">+ Thêm lớp</button>';
   h+='</div>';
 
+  h+='<div class="actionbar" style="margin-bottom:16px;"><div class="spacer"></div>';
+  h+='<button class="btn-ghost" onclick="openImportStudents()">Import danh sách sinh viên</button></div>';
+
   if(DB.classes.length===0){
-    h+='<div class="alert warn">Chưa có lớp nào. Bấm "+ Thêm lớp" để tạo lớp học phần đầu tiên.</div>';
+    h+='<div class="alert warn">Chưa có lớp nào. Bấm "+ Thêm lớp" hoặc "Import danh sách sinh viên" (chọn "Tạo lớp mới từ file import") để tạo lớp học phần đầu tiên.</div>';
     document.getElementById('adminBody').innerHTML=h; return;
   }
 
   var cls=classOf(S.classTab);
   h+='<div class="panel"><div class="panel-head"><h3>'+cls.name+'</h3>';
-  h+='<span class="note">'+cls.course+' · '+cls.schedule+'</span></div>';
+  h+='<span class="note">'+cls.course+' · '+(cls.schedule&&cls.schedule!=='—'?cls.schedule:'chưa xếp lịch')+'</span></div>';
   h+='<div class="panel-body" style="display:flex;gap:9px;">';
   h+='<button class="btn-ghost btn-sm" onclick="openEditClass(\''+cls.id+'\')">Sửa thông tin lớp</button>';
   h+='<button class="btn-ghost btn-sm" onclick="deleteClass(\''+cls.id+'\')">Xóa lớp</button>';
   h+='</div></div>';
 
+  var pool=DB.users.filter(function(u){return u.role==='student'&&u.classId===cls.id&&!u.groupId;})
+    .sort(function(a,b){return a.id.localeCompare(b.id);});
+  if(pool.length>0){
+    h+='<div class="panel"><div class="panel-head"><h3>Đã import, chưa xếp nhóm <span class="note" style="font-weight:400;">('+pool.length+' sinh viên)</span></h3></div>';
+    h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:200px;">Tài khoản</th><th>Họ tên</th></tr></thead><tbody>';
+    pool.forEach(function(m){ h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td></tr>'; });
+    h+='</tbody></table></div></div>';
+  }
+
   h+='<div class="actionbar"><div class="spacer"></div><button class="btn-primary" onclick="openAddGroup(\''+cls.id+'\')">+ Thêm nhóm trong lớp này</button></div>';
 
-  var groups=groupsOfClass(cls.id);
+  var groups=groupsOfClass(cls.id).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
   if(groups.length===0) h+='<div class="alert warn">Lớp này chưa có nhóm nào.</div>';
   groups.forEach(function(g){
-    var ms=membersOf(g.id);
+    var ms=membersOf(g.id).slice().sort(function(a,b){return a.id.localeCompare(b.id);});
+    var otherGroups=groups.filter(function(x){return x.id!==g.id;});
     h+='<div class="panel"><div class="panel-head"><h3>'+g.name+'</h3>';
-    h+='<button class="btn-ghost btn-sm" onclick="openAddMember(\''+g.id+'\')">+ Thêm sinh viên vào nhóm</button></div>';
-    h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:120px;">Tài khoản</th><th>Họ tên</th><th style="width:90px;"></th></tr></thead><tbody>';
+    h+='<div style="display:flex;gap:7px;flex-wrap:wrap;">';
+    h+='<button class="btn-ghost btn-sm" onclick="openAddMember(\''+g.id+'\')">+ Thêm sinh viên</button>';
+    h+='<button class="btn-ghost btn-sm" onclick="openRenameGroup(\''+g.id+'\')">Đổi tên</button>';
+    h+='<button class="btn-ghost btn-sm" onclick="deleteGroupUI(\''+g.id+'\')">Xóa nhóm</button>';
+    h+='</div></div>';
+    h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:200px;">Tài khoản</th><th>Họ tên</th><th style="width:230px;"></th></tr></thead><tbody>';
     if(ms.length===0)h+='<tr><td colspan="3" class="muted tiny" style="text-align:center;padding:16px;">Chưa có sinh viên</td></tr>';
     ms.forEach(function(m){
       h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
-      h+='<td><button class="btn-ghost btn-sm" onclick="removeMember(\''+m.id+'\')">Gỡ</button></td></tr>';
+      h+='<td style="display:flex;gap:6px;justify-content:flex-end;align-items:center;">';
+      if(otherGroups.length>0){
+        h+='<select onchange="if(this.value)moveMember(\''+m.id+'\',this.value);this.selectedIndex=0;" style="font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;max-width:130px;">';
+        h+='<option value="">Chuyển đến…</option>';
+        otherGroups.forEach(function(og){ h+='<option value="'+og.id+'">'+og.name+'</option>'; });
+        h+='</select>';
+      }
+      h+='<button class="btn-ghost btn-sm" onclick="removeMember(\''+m.id+'\')">Gỡ</button>';
+      h+='</td></tr>';
     });
     h+='</tbody></table></div></div>';
   });
   document.getElementById('adminBody').innerHTML=h;
 }
 function switchClassTab(cid){ S.classTab=cid; renderGroups(); }
+
+/* -------- Đổi tên / xóa nhóm --------
+   Xóa nhóm cần 2 action MỚI trong Apps Script (renameGroup, deleteGroup) — rất
+   ngắn, tận dụng đúng findRowIndex()/readSheet() đã có sẵn, xem hướng dẫn dán
+   vào Code.gs bên dưới phần trả lời. "Chuyển nhóm" (moveMember) KHÔNG cần action
+   mới — dùng lại đúng action addMember có sẵn (addMember vốn chỉ ghi đè cột
+   groupId nên gọi lại với nhóm khác là tự động chuyển). */
+function openRenameGroup(gid){
+  var g=groupOf(gid);
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:400px;">';
+  h+='<div class="modal-head"><h3>Đổi tên nhóm</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="field"><label>Tên nhóm</label><input id="rgName" value="'+g.name+'"></div>';
+  h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='<button class="btn-primary" onclick="renameGroup(\''+gid+'\')">Lưu</button></div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
+}
+function renameGroup(gid){
+  var n=document.getElementById('rgName').value.trim();
+  if(!n){alert('Nhập tên nhóm');return;}
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang lưu…';}
+  var tId=showToast('Đang đổi tên nhóm…','loading');
+  gasPost('renameGroup',{id:gid, name:n}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không đổi tên được — kiểm tra đã thêm action "renameGroup" vào Apps Script chưa.','error'); if(btn){btn.disabled=false;btn.textContent='Lưu';} return; }
+    updateToast(tId,'Đã đổi tên nhóm.','success');
+    closeModal();
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Lưu';} });
+}
+function deleteGroupUI(gid){
+  var g=groupOf(gid);
+  var ms=membersOf(gid);
+  if(ms.length>0){ alert('Nhóm "'+g.name+'" còn '+ms.length+' sinh viên. Chuyển hết sinh viên sang nhóm khác (hoặc gỡ) trước khi xóa nhóm.'); return; }
+  if(!confirm('Xóa nhóm "'+g.name+'"? Không thể hoàn tác.')) return;
+  var tId=showToast('Đang xóa nhóm…','loading');
+  gasPost('deleteGroup',{id:gid}).then(function(res){
+    if(!res||!res.ok){
+      updateToast(tId, res&&res.error==='has-reports' ? 'Nhóm này đã có báo cáo (kể cả bản nháp) — không xóa được để tránh mất dữ liệu.'
+        : 'Không xóa được — kiểm tra đã thêm action "deleteGroup" vào Apps Script chưa.', 'error');
+      return;
+    }
+    updateToast(tId,'Đã xóa nhóm.','success');
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
+}
+function moveMember(uid,newGid){
+  if(!newGid) return;
+  var tId=showToast('Đang chuyển nhóm…','loading');
+  gasPost('addMember',{userId:uid, groupId:newGid}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không chuyển được — thử lại.','error'); return; }
+    updateToast(tId,'Đã chuyển nhóm.','success');
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
+}
 
 /* -------- Quản lý Lớp -------- */
 function openAddClass(){
@@ -1212,10 +2151,17 @@ function openAddClass(){
 function addClass(){
   var n=document.getElementById('clName').value.trim();
   if(!n){alert('Nhập tên lớp');return;}
-  var id='C'+(DB.classes.length+1);
-  var c={id:id,name:n,course:document.getElementById('clCourse').value,schedule:document.getElementById('clSchedule').value.trim()||'—'};
-  DB.classes.push(c); S.classTab=id;
-  closeModal();goAdmin('groups');
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
+  var tId=showToast('Đang tạo lớp…','loading');
+  gasPost('addClass',{name:n, course:document.getElementById('clCourse').value, schedule:document.getElementById('clSchedule').value.trim()||'—'})
+    .then(function(res){
+      if(!res||!res.ok){ updateToast(tId,'Không tạo được lớp — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Tạo lớp';} return; }
+      S.classTab=res.id;
+      updateToast(tId,'Đã tạo lớp.','success');
+      closeModal();
+      refreshAndRender(function(){ goAdmin('groups'); });
+    })
+    .catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Tạo lớp';} });
 }
 function openEditClass(cid){
   var c=classOf(cid);
@@ -1232,19 +2178,31 @@ function openEditClass(cid){
   document.getElementById('modalHost').innerHTML=h;
 }
 function saveEditClass(cid){
-  var c=classOf(cid);
-  c.name=document.getElementById('clName').value.trim()||c.name;
-  c.course=document.getElementById('clCourse').value;
-  c.schedule=document.getElementById('clSchedule').value.trim()||'—';
-  groupsOfClass(cid).forEach(function(g){ g.course=c.course; g.session=c.schedule; });
-  closeModal();goAdmin('groups');
+  var name=document.getElementById('clName').value.trim();
+  var course=document.getElementById('clCourse').value;
+  var schedule=document.getElementById('clSchedule').value.trim()||'—';
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang lưu…';}
+  var tId=showToast('Đang lưu thông tin lớp…','loading');
+  gasPost('editClass',{id:cid, name:name, course:course, schedule:schedule})
+    .then(function(res){
+      if(!res||!res.ok){ updateToast(tId,'Không lưu được — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Lưu';} return; }
+      updateToast(tId,'Đã lưu thông tin lớp.','success');
+      closeModal();
+      refreshAndRender(function(){ goAdmin('groups'); });
+    })
+    .catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Lưu';} });
 }
 function deleteClass(cid){
   var groups=groupsOfClass(cid);
   if(groups.length>0){ alert('Lớp này còn '+groups.length+' nhóm. Xóa hết nhóm trong lớp trước khi xóa lớp.'); return; }
-  DB.classes=DB.classes.filter(function(c){return c.id!==cid;});
-  if(S.classTab===cid) S.classTab=DB.classes[0]?DB.classes[0].id:null;
-  goAdmin('groups');
+  if(!confirm('Xóa lớp "'+classOf(cid).name+'"? Không thể hoàn tác.')) return;
+  var tId=showToast('Đang xóa lớp…','loading');
+  gasPost('deleteClass',{id:cid}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,res&&res.error==='has-groups'?'Lớp còn nhóm — không xóa được.':'Không xóa được — thử lại.','error'); return; }
+    if(S.classTab===cid) S.classTab=null;
+    updateToast(tId,'Đã xóa lớp.','success');
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
 }
 
 /* -------- Quản lý Nhóm (trong 1 lớp) -------- */
@@ -1261,22 +2219,29 @@ function openAddGroup(classId){
 function addGroup(classId){
   var n=document.getElementById('ngName').value.trim();
   if(!n){alert('Nhập tên nhóm');return;}
-  var c=classOf(classId);
-  var id='G'+(DB.groups.length+1<10?'0':'')+(DB.groups.length+1);
-  DB.groups.push({id:id,classId:classId,course:c.course,name:n,session:c.schedule});
-  closeModal();goAdmin('groups');
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
+  var tId=showToast('Đang tạo nhóm…','loading');
+  gasPost('addGroup',{classId:classId, name:n}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không tạo được nhóm — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Tạo nhóm';} return; }
+    updateToast(tId,'Đã tạo nhóm.','success');
+    closeModal();
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Tạo nhóm';} });
 }
 function openAddMember(gid){
-  var free=DB.users.filter(function(u){return u.role==='student'&&!u.groupId;});
+  var g=groupOf(gid);
+  var free=DB.users.filter(function(u){return u.role==='student'&&!u.groupId&&u.classId===g.classId;});
+  var otherClassFree=DB.users.filter(function(u){return u.role==='student'&&!u.groupId&&u.classId!==g.classId;}).length;
   var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:500px;">';
-  h+='<div class="modal-head"><h3>Thêm sinh viên vào '+groupOf(gid).name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+  h+='<div class="modal-head"><h3>Thêm sinh viên vào '+g.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
   if(free.length===0){
-    h+='<div class="alert warn" style="margin-bottom:0;">Không còn tài khoản sinh viên nào chưa xếp nhóm.<br>Vào tab <b>Tài khoản sinh viên</b> để import hoặc tạo tài khoản trước.</div>';
+    h+='<div class="alert warn" style="margin-bottom:0;">Không còn sinh viên nào của lớp <b>'+classOf(g.classId).name+'</b> đang chờ xếp nhóm.<br>Vào "Import danh sách sinh viên" để thêm sinh viên vào lớp này trước.</div>';
+    if(otherClassFree>0) h+='<p class="tiny muted" style="margin:8px 0 0;">('+otherClassFree+' sinh viên chưa xếp nhóm khác đang thuộc lớp khác, không hiện ở đây để tránh gán nhầm lớp.)</p>';
   }else{
-    h+='<div class="field"><label>Chọn từ danh sách tài khoản đã có (chưa xếp nhóm)</label><select id="nmPick">';
+    h+='<div class="field"><label>Chọn từ danh sách sinh viên của lớp '+classOf(g.classId).name+' (chưa xếp nhóm)</label><select id="nmPick">';
     free.forEach(function(u){h+='<option value="'+u.id+'">'+u.id+' — '+u.name+'</option>';});
     h+='</select></div>';
-    h+='<p class="tiny muted" style="margin:6px 0 0;">Chỉ tài khoản đã tồn tại mới được thêm vào nhóm — không thể tạo tên rời trong danh sách nhóm.</p>';
+    h+='<p class="tiny muted" style="margin:6px 0 0;">Chỉ hiện sinh viên đã thuộc đúng lớp này — không thể gán nhầm sinh viên lớp khác.</p>';
   }
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button>';
   if(free.length>0)h+='<button class="btn-primary" onclick="addMember(\''+gid+'\')">Thêm vào nhóm</button>';
@@ -1285,28 +2250,43 @@ function openAddMember(gid){
 }
 function addMember(gid){
   var id=document.getElementById('nmPick').value;
-  var u=DB.users.find(function(x){return x.id===id;});
-  if(u)u.groupId=gid;
-  closeModal();goAdmin('groups');
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang thêm…';}
+  var tId=showToast('Đang thêm sinh viên vào nhóm…','loading');
+  gasPost('addMember',{userId:id, groupId:gid}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không thêm được — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Thêm vào nhóm';} return; }
+    updateToast(tId,'Đã thêm vào nhóm.','success');
+    closeModal();
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Thêm vào nhóm';} });
 }
 function removeMember(uid){
-  var u=DB.users.find(function(x){return x.id===uid;});if(u)u.groupId=null;goAdmin('groups');
+  var tId=showToast('Đang gỡ khỏi nhóm…','loading');
+  gasPost('removeMember',{userId:uid}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không gỡ được — thử lại.','error'); return; }
+    updateToast(tId,'Đã gỡ khỏi nhóm.','success');
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
 }
 
 /* ---- Tài khoản sinh viên ---- */
+function studentClassInfo(u){
+  if(u.groupId){ var g=groupOf(u.groupId); if(g) return classOf(g.classId); }
+  if(u.classId) return classOf(u.classId);
+  return null;
+}
 function renderAccounts(){
   var studs=DB.users.filter(function(u){return u.role==='student';});
-  var h='<div class="alert info">Danh sách tài khoản ở đây là <b>nguồn duy nhất</b> để xếp vào nhóm — không thể thêm tên vào nhóm nếu chưa có tài khoản tương ứng ở đây.</div>';
+  var h='<div class="alert info">Danh sách tài khoản ở đây là <b>nguồn duy nhất</b> để xếp vào nhóm — không thể thêm tên vào nhóm nếu chưa có tài khoản tương ứng ở đây. Import danh sách theo từng lớp thực hiện ở tab <b>Quản lý nhóm</b>.</div>';
   h+='<div class="actionbar"><div class="spacer"></div>';
-  h+='<button class="btn-ghost" onclick="openImportStudents()">Import danh sách lớp</button>';
   h+='<button class="btn-primary" onclick="openAddAccount()">+ Tạo tài khoản</button></div>';
   h+='<div class="panel"><div class="panel-head"><h3>Tài khoản sinh viên</h3><span class="note">'+studs.length+' tài khoản</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:120px;">Tài khoản</th><th>Họ tên</th><th style="width:190px;">Email</th><th style="width:170px;">Nhóm</th><th style="width:90px;"></th></tr></thead><tbody>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:200px;">Tài khoản</th><th>Họ tên</th><th style="width:170px;">Lớp</th><th style="width:150px;">Nhóm</th><th style="width:90px;"></th></tr></thead><tbody>';
   if(studs.length===0)h+='<tr><td colspan="5" class="muted tiny" style="text-align:center;padding:18px;">Chưa có tài khoản nào.</td></tr>';
   studs.forEach(function(u){
-    var g=groupOf(u.groupId);
-    h+='<tr><td class="tiny">'+u.id+'</td><td>'+u.name+'</td><td class="tiny muted">'+(u.email||'—')+'</td>';
-    h+='<td>'+(g?g.name+' <span class="tiny muted">('+g.course+')</span>':'<span class="tiny muted">chưa xếp nhóm</span>')+'</td>';
+    var g=groupOf(u.groupId), cls=studentClassInfo(u);
+    h+='<tr><td class="tiny">'+u.id+'</td><td>'+u.name+'</td>';
+    h+='<td class="tiny">'+(cls?cls.name:'<span class="muted">chưa có lớp</span>')+'</td>';
+    h+='<td class="tiny">'+(g?g.name:'<span class="muted">chưa xếp nhóm</span>')+'</td>';
     h+='<td><button class="btn-ghost btn-sm" onclick="delAccount(\''+u.id+'\')">Xóa</button></td></tr>';
   });
   h+='</tbody></table></div></div>';
@@ -1314,6 +2294,7 @@ function renderAccounts(){
 }
 
 /* -------- Tạo 1 tài khoản thủ công -------- */
+/* Quy ước: tài khoản đăng nhập = phần trước @ trong email; nếu không có email thì dùng MSSV. Mật khẩu ban đầu luôn là MSSV. */
 function genUsername(email,mssv){
   if(email && email.indexOf('@')>0) return email.split('@')[0].trim().toLowerCase();
   return (mssv||'').trim();
@@ -1323,11 +2304,11 @@ function openAddAccount(){
   h+='<div class="modal-head"><h3>Tạo tài khoản sinh viên</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
   h+='<div class="field"><label>Họ tên</label><input id="naName" placeholder="Họ và tên đầy đủ"></div>';
   h+='<div class="form-row">';
-  h+='<div class="field"><label>Email (để tự sinh tài khoản đăng nhập)</label><input id="naEmail" placeholder="vd: a.nguyen@student.eiu.edu.vn" oninput="previewUsername()"></div>';
+  h+='<div class="field"><label>Email (dùng làm tài khoản đăng nhập)</label><input id="naEmail" placeholder="vd: a.nguyen@eiu.edu.vn" oninput="previewUsername()"></div>';
   h+='<div class="field"><label>MSSV (dùng làm mật khẩu ban đầu)</label><input id="naMssv" placeholder="VD: 2211007" oninput="previewUsername()"></div>';
   h+='</div>';
   h+='<div class="alert info" id="naPreview" style="margin:4px 0 0;">Nhập email hoặc MSSV để xem tài khoản sẽ được tạo.</div>';
-  h+='<p class="tiny muted" style="margin:10px 0 0;">Có email → tài khoản = phần trước @ trong email. Không có email → tài khoản = MSSV. Mật khẩu ban đầu luôn là MSSV.</p>';
+  h+='<p class="tiny muted" style="margin:10px 0 0;">Tài khoản đăng nhập = phần trước @ trong email. Nếu để trống email, dùng MSSV làm tài khoản. Mật khẩu ban đầu luôn là MSSV.</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="addAccount()">Tạo</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -1339,7 +2320,7 @@ function previewUsername(){
   var box=document.getElementById('naPreview');
   if(!uid){ box.textContent='Nhập email hoặc MSSV để xem tài khoản sẽ được tạo.'; return; }
   var dup=DB.users.some(function(u){return u.id===uid;});
-  box.innerHTML='Tài khoản đăng nhập: <b>'+uid+'</b> · Mật khẩu: <b>'+(mssv||'—')+'</b>'+(dup?' <span style="color:#a02c26;">— đã tồn tại, sẽ báo lỗi khi tạo</span>':'');
+  box.innerHTML='Tài khoản đăng nhập: <b>'+uid+'</b> · Mật khẩu: <b>'+(mssv||'—')+'</b>'+(dup?' <span style="color:#c62828;">— đã tồn tại, sẽ báo lỗi khi tạo</span>':'');
 }
 function addAccount(){
   var nm=document.getElementById('naName').value.trim();
@@ -1348,72 +2329,102 @@ function addAccount(){
   if(!nm||!mssv){alert('Nhập ít nhất Họ tên và MSSV.');return;}
   var uid=genUsername(email,mssv);
   if(!uid){alert('Không xác định được tài khoản — cần email hoặc MSSV.');return;}
-  if(DB.users.some(function(u){return u.id===uid;})){alert('Tài khoản "'+uid+'" đã tồn tại.');return;}
-  DB.users.push({id:uid,pass:mssv,name:nm,email:email||null,role:'student',groupId:null});
-  closeModal();goAdmin('accounts');
+  var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
+  var tId=showToast('Đang tạo tài khoản…','loading');
+  gasPost('addAccount',{id:uid, pass:mssv, name:nm, email:email||''}).then(function(res){
+    if(!res||!res.ok){
+      updateToast(tId,res&&res.error==='exists'?'Tài khoản "'+uid+'" đã tồn tại.':'Không tạo được — thử lại.','error');
+      if(btn){btn.disabled=false;btn.textContent='Tạo';} return;
+    }
+    updateToast(tId,'Đã tạo tài khoản.','success');
+    closeModal();
+    refreshAndRender(function(){ goAdmin('accounts'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Tạo';} });
 }
 function delAccount(id){
-  var i=DB.users.findIndex(function(u){return u.id===id;});
-  if(i>=0)DB.users.splice(i,1);
-  goAdmin('accounts');
+  if(!confirm('Xóa tài khoản "'+id+'"? Không thể hoàn tác.')) return;
+  var tId=showToast('Đang xóa tài khoản…','loading');
+  gasPost('deleteAccount',{id:id}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không xóa được — thử lại.','error'); return; }
+    updateToast(tId,'Đã xóa tài khoản.','success');
+    refreshAndRender(function(){ goAdmin('accounts'); });
+  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
 }
 
-/* -------- Import danh sách lớp (nhiều tài khoản cùng lúc) -------- */
-function openImportStudents(){
-  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:720px;">';
-  h+='<div class="modal-head"><h3>Import danh sách lớp</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
-  h+='<div class="field"><label>Tải file Excel/CSV (cột theo thứ tự: Họ tên, Email, MSSV — dòng tiêu đề nếu có sẽ tự bỏ qua)</label>';
-  h+='<input type="file" id="impFile" accept=".xlsx,.xls,.csv" onchange="handleExcelFile(event)" style="width:100%;padding:7px;border:1px solid #d8d4c8;background:#fff;font-size:12.5px;"></div>';
-  h+='<div style="text-align:center;font-size:11.5px;color:#4a5570;margin:10px 0;">— hoặc dán trực tiếp bên dưới —</div>';
-  h+='<div class="field"><label>Dán danh sách — mỗi dòng 1 sinh viên, các cột cách nhau bằng dấu phẩy hoặc Tab (dán trực tiếp từ Excel đều được)</label>';
-  h+='<textarea id="impText" style="width:100%;min-height:110px;padding:9px 10px;border:1px solid #d8d4c8;font-size:12.5px;font-family:ui-monospace,monospace;" placeholder="Họ tên, Email, MSSV&#10;Nguyễn Văn A, a.nguyen@student.eiu.edu.vn, 2211010&#10;Trần Thị B, b.tran@student.eiu.edu.vn, 2211011"></textarea></div>';
-  h+='<p class="tiny muted" style="margin:6px 0 0;">Định dạng mỗi dòng: <b>Họ tên, Email, MSSV</b>. Có thể bỏ cột Email (chỉ Họ tên, MSSV) — khi đó tài khoản đăng nhập sẽ dùng MSSV. Mật khẩu ban đầu luôn là MSSV.</p>';
-  h+='<div id="impPreviewWrap"></div>';
-  h+='</div><div class="modal-foot" id="impFoot">';
-  h+='<button class="btn-ghost" onclick="closeModal()">Hủy</button>';
-  h+='<button class="btn-primary" onclick="doImportPreview()">Xem trước</button>';
-  h+='</div></div></div>';
-  document.getElementById('modalHost').innerHTML=h;
-}
-function handleExcelFile(evt){
-  var file=evt.target.files[0]; if(!file) return;
-  var reader=new FileReader();
-  reader.onload=function(e){
-    try{
-      var data=new Uint8Array(e.target.result);
-      var wb=XLSX.read(data,{type:'array'});
-      var ws=wb.Sheets[wb.SheetNames[0]];
-      var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
-      var lines=rows.map(function(r){
-        return r.map(function(c){return String(c).trim();}).join('\t');
-      }).filter(function(l){return l.replace(/\t/g,'').trim()!=='';});
-      document.getElementById('impText').value=lines.join('\n');
-      doImportPreview();
-    }catch(err){
-      alert('Không đọc được file. Kiểm tra lại định dạng .xlsx/.xls/.csv.');
+/* -------- Import danh sách sinh viên theo Lớp --------
+   Đọc đúng cấu trúc file điểm danh của phòng đào tạo:
+   khối metadata đầu trang (Mã học phần, Nhóm tổ...) rồi tới bảng
+   Stt | Mã SV | Họ lót | Tên | Mã lớp | Tên lớp | Ngày sinh | Điện thoại | Email
+   Tự nhận diện dòng tiêu đề bảng + tự gợi ý tên Lớp dạng "PHYS 102 (V1-03)". */
+function normHeader(s){ return String(s||'').trim().toLowerCase(); }
+
+function parseSchoolExcelRows(rows){
+  var hdrIdx=-1;
+  for(var i=0;i<Math.min(rows.length,30);i++){
+    var row=rows[i]||[];
+    for(var j=0;j<row.length;j++){
+      var v=normHeader(row[j]);
+      if(v==='mã sv'||v==='mssv'){ hdrIdx=i; break; }
     }
-  };
-  reader.readAsArrayBuffer(file);
-}
-function parseImportLine(line){
-  var parts = line.indexOf('\t')>=0 ? line.split('\t') : line.split(',');
-  parts = parts.map(function(p){return p.trim();}).filter(function(p,i,arr){return !(arr.length>3 && false);});
-  var name='',email='',mssv='';
-  if(parts.length>=3){ name=parts[0]; email=parts[1]; mssv=parts[2]; }
-  else if(parts.length===2){ name=parts[0]; mssv=parts[1]; }
-  else if(parts.length===1){ name=parts[0]; }
-  return {name:name,email:email,mssv:mssv};
-}
-var IMPORT_ROWS=[];
-function doImportPreview(){
-  var raw=document.getElementById('impText').value;
-  var lines=raw.split('\n').map(function(l){return l.trim();}).filter(function(l){return l.length>0;});
-  var header0=lines[0]?lines[0].toLowerCase():'';
-  if(header0.indexOf('họ tên')>=0 || header0.indexOf('email')>=0 || header0.indexOf('mssv')>=0){ lines.shift(); }
+    if(hdrIdx>=0) break;
+  }
+  var meta={course:'',group:''};
+  var scanLimit = hdrIdx>=0?hdrIdx:Math.min(rows.length,30);
+  for(var i=0;i<scanLimit;i++){
+    var row=rows[i]||[];
+    for(var j=0;j<row.length;j++){
+      var v=normHeader(row[j]);
+      if(v==='mã học phần'){
+        for(var k=j+1;k<row.length;k++){ if(String(row[k]||'').trim()!==''){ meta.course=String(row[k]).trim(); break; } }
+      }
+      if(v==='nhóm tổ'){
+        for(var k=j+1;k<row.length;k++){ if(String(row[k]||'').trim()!==''){ meta.group=String(row[k]).trim(); break; } }
+      }
+    }
+  }
 
+  var roster=[];
+  if(hdrIdx>=0){
+    var header=(rows[hdrIdx]||[]).map(normHeader);
+    var idxMssv=header.findIndex(function(h){return h==='mã sv'||h==='mssv';});
+    var idxHoTen=header.findIndex(function(h){return h==='họ tên'||h==='ho ten';});
+    var idxHoLot=header.findIndex(function(h){return h==='họ lót'||h==='họ lot'||h==='họ và tên lót';});
+    var idxTen=header.findIndex(function(h){return h==='tên'||h==='ten';});
+    var idxEmail=header.findIndex(function(h){return h==='email';});
+    for(var i=hdrIdx+1;i<rows.length;i++){
+      var row=rows[i]||[];
+      var mssv=idxMssv>=0?String(row[idxMssv]||'').trim():'';
+      if(!mssv) continue;
+      var name='';
+      if(idxHoTen>=0) name=String(row[idxHoTen]||'').trim();
+      else name=(String(idxHoLot>=0?row[idxHoLot]:''||'').trim()+' '+String(idxTen>=0?row[idxTen]:''||'').trim()).trim();
+      var email=idxEmail>=0?String(row[idxEmail]||'').trim():'';
+      roster.push({name:name,email:email,mssv:mssv});
+    }
+  }else{
+    var start=0;
+    var first=(rows[0]||[]).map(normHeader).join(' ');
+    if(first.indexOf('họ tên')>=0||first.indexOf('email')>=0||first.indexOf('mssv')>=0) start=1;
+    for(var i=start;i<rows.length;i++){
+      var cells=(rows[i]||[]).map(function(c){return String(c||'').trim();}).filter(function(c){return c!=='';});
+      if(cells.length===0) continue;
+      var name='',email='',mssv='';
+      if(cells.length>=3){ name=cells[0]; email=cells[1]; mssv=cells[2]; }
+      else if(cells.length===2){ name=cells[0]; mssv=cells[1]; }
+      else { name=cells[0]; }
+      roster.push({name:name,email:email,mssv:mssv});
+    }
+  }
+
+  var suggestedName=(meta.course&&meta.group)?(meta.course+' ('+meta.group+')'):meta.course;
+  return {courseRaw:meta.course, groupRaw:meta.group, suggestedName:suggestedName,
+    normCourse:meta.course.replace(/\s+/g,'').toUpperCase(), roster:roster};
+}
+
+var IMPORT_ROWS=[];
+function computeImportRows(roster){
   var seen={};
-  IMPORT_ROWS=lines.map(function(line){
-    var row=parseImportLine(line);
+  return roster.map(function(row){
     var uid=genUsername(row.email,row.mssv);
     var status='ok', reason='';
     if(!row.name||!row.mssv){ status='invalid'; reason='Thiếu họ tên hoặc MSSV'; }
@@ -1423,55 +2434,187 @@ function doImportPreview(){
     row.uid=uid; row.status=status; row.reason=reason;
     return row;
   });
-
+}
+function renderImportPreviewTable(){
   var okCount=IMPORT_ROWS.filter(function(r){return r.status==='ok';}).length;
   var h='<div class="tscroll" style="margin-top:12px;"><table class="data" style="min-width:0;"><thead><tr>';
   h+='<th>Họ tên</th><th>Email</th><th>MSSV</th><th>Tài khoản</th><th>Trạng thái</th></tr></thead><tbody>';
   IMPORT_ROWS.forEach(function(r){
     var badge = r.status==='ok' ? '<span class="status graded">Sẽ tạo</span>'
       : r.status==='duplicate' ? '<span class="status draft">Trùng — bỏ qua</span>'
-      : '<span class="status" style="background:#faeeec;color:#a02c26;border-color:#e0b8b4;">'+r.reason+'</span>';
+      : '<span class="status" style="background:#fdecec;color:#c62828;border-color:#f0b3ae;">'+r.reason+'</span>';
     h+='<tr><td>'+(r.name||'—')+'</td><td class="tiny">'+(r.email||'—')+'</td><td class="tiny">'+(r.mssv||'—')+'</td>';
     h+='<td class="tiny">'+(r.uid||'—')+'</td><td>'+badge+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<div class="alert '+(okCount>0?'ok':'warn')+'" style="margin-top:10px;">'+okCount+'/'+IMPORT_ROWS.length+' dòng hợp lệ, sẽ được tạo tài khoản. Dòng trùng hoặc thiếu thông tin sẽ bị bỏ qua.</div>';
+  h+='<div class="alert '+(okCount>0?'ok':'warn')+'" style="margin-top:10px;">'+okCount+'/'+IMPORT_ROWS.length+' dòng hợp lệ, sẽ được tạo tài khoản và gắn vào lớp đã chọn ở trên. Dòng trùng hoặc thiếu thông tin sẽ bị bỏ qua.</div>';
   document.getElementById('impPreviewWrap').innerHTML=h;
-
   document.getElementById('impFoot').innerHTML=
     '<button class="btn-ghost" onclick="closeModal()">Hủy</button>'+
-    '<button class="btn-ghost" onclick="doImportPreview()">Xem trước lại</button>'+
     '<button class="btn-primary" '+(okCount===0?'disabled':'')+' onclick="doImportConfirm()">Tạo '+okCount+' tài khoản</button>';
 }
-function doImportConfirm(){
-  var created=0;
-  IMPORT_ROWS.forEach(function(r){
-    if(r.status!=='ok')return;
-    DB.users.push({id:r.uid,pass:r.mssv,name:r.name,email:r.email||null,role:'student',groupId:null});
-    created++;
-  });
-  IMPORT_ROWS=[];
-  closeModal();
-  goAdmin('accounts');
+
+function openImportStudents(){
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:760px;">';
+  h+='<div class="modal-head"><h3>Import danh sách sinh viên</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
+
+  h+='<div class="field"><label>Lớp áp dụng cho danh sách này</label>';
+  h+='<select id="impClassMode" onchange="toggleImportClassMode()">';
+  h+='<option value="new">Tạo lớp mới từ file import</option>';
+  h+='<option value="existing"'+(DB.classes.length===0?' disabled':'')+'>Thêm vào lớp đã có</option>';
+  h+='</select></div>';
+
+  h+='<div id="impNewClassFields">';
+  h+='<div class="form-row">';
+  h+='<div class="field"><label>Tên lớp</label><input id="impClassName" placeholder="VD: PHYS 102 (V1-03)"></div>';
+  h+='<div class="field"><label>Môn thí nghiệm</label><select id="impClassCourse">';
+  DB.courses.forEach(function(c){h+='<option value="'+c.code+'">'+c.code+' — '+c.name+'</option>';});
+  h+='</select></div></div>';
+  h+='<div class="field"><label>Thời gian học <span class="muted">(có thể để trống, điền sau)</span></label><input id="impClassSchedule" placeholder="Để trống nếu chưa xếp lịch"></div>';
+  h+='</div>';
+
+  h+='<div id="impExistingClassFields" class="hidden"><div class="field"><label>Chọn lớp có sẵn</label><select id="impExistingClass">';
+  DB.classes.forEach(function(c){h+='<option value="'+c.id+'"'+(c.id===S.classTab?' selected':'')+'>'+c.name+' — '+c.course+'</option>';});
+  h+='</select></div></div>';
+
+  h+='<div style="margin:16px 0 8px;font-size:12.5px;font-weight:700;">Danh sách sinh viên</div>';
+  h+='<div class="field"><label>Tải file Excel/CSV xuất từ phòng đào tạo — tự nhận diện cột Mã SV / Họ tên / Email, và tự gợi ý tên lớp nếu file có sẵn "Mã học phần" / "Nhóm tổ"</label>';
+  h+='<input type="file" id="impFile" accept=".xlsx,.xls,.csv" onchange="handleSchoolExcelFile(event)" style="width:100%;padding:7px;border:1px solid #c7d0d8;background:#fff;font-size:12.5px;"></div>';
+  h+='<div style="text-align:center;font-size:11.5px;color:#565f68;margin:10px 0;">— hoặc dán trực tiếp bên dưới —</div>';
+  h+='<div class="field"><label>Dán danh sách — mỗi dòng: Họ tên, Email, MSSV (cách nhau bằng dấu phẩy hoặc Tab)</label>';
+  h+='<textarea id="impText" style="width:100%;min-height:80px;padding:9px 10px;border:1px solid #c7d0d8;font-size:12.5px;font-family:ui-monospace,monospace;" placeholder="Họ tên, Email, MSSV&#10;Nguyễn Văn A, a.nguyen@eiu.edu.vn, 2211010"></textarea></div>';
+  h+='<div style="text-align:right;"><button class="btn-ghost btn-sm" onclick="doImportPreviewFromText()">Xem trước danh sách dán tay</button></div>';
+
+  h+='<div id="impPreviewWrap"></div>';
+  h+='</div><div class="modal-foot" id="impFoot">';
+  h+='<button class="btn-ghost" onclick="closeModal()">Hủy</button>';
+  h+='</div></div></div>';
+  document.getElementById('modalHost').innerHTML=h;
 }
+function toggleImportClassMode(){
+  var mode=document.getElementById('impClassMode').value;
+  document.getElementById('impNewClassFields').classList.toggle('hidden',mode!=='new');
+  document.getElementById('impExistingClassFields').classList.toggle('hidden',mode!=='existing');
+}
+function handleSchoolExcelFile(evt){
+  var file=evt.target.files[0]; if(!file) return;
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var data=new Uint8Array(e.target.result);
+      var wb=XLSX.read(data,{type:'array'});
+      var ws=wb.Sheets[wb.SheetNames[0]];
+      var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      var parsed=parseSchoolExcelRows(rows);
+
+      if(parsed.suggestedName) document.getElementById('impClassName').value=parsed.suggestedName;
+      if(parsed.normCourse){
+        var sel=document.getElementById('impClassCourse');
+        for(var i=0;i<sel.options.length;i++){ if(sel.options[i].value===parsed.normCourse){ sel.selectedIndex=i; break; } }
+      }
+      if(parsed.roster.length===0){ alert('Không tìm thấy dòng dữ liệu sinh viên nào trong file. Kiểm tra lại định dạng.'); return; }
+
+      IMPORT_ROWS=computeImportRows(parsed.roster);
+      renderImportPreviewTable();
+    }catch(err){
+      alert('Không đọc được file. Kiểm tra lại định dạng .xlsx/.xls/.csv.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function parseImportLine(line){
+  var parts = line.indexOf('\t')>=0 ? line.split('\t') : line.split(',');
+  parts = parts.map(function(p){return p.trim();});
+  var name='',email='',mssv='';
+  if(parts.length>=3){ name=parts[0]; email=parts[1]; mssv=parts[2]; }
+  else if(parts.length===2){ name=parts[0]; mssv=parts[1]; }
+  else if(parts.length===1){ name=parts[0]; }
+  return {name:name,email:email,mssv:mssv};
+}
+function doImportPreviewFromText(){
+  var raw=document.getElementById('impText').value;
+  var lines=raw.split('\n').map(function(l){return l.trim();}).filter(function(l){return l.length>0;});
+  var header0=lines[0]?lines[0].toLowerCase():'';
+  if(header0.indexOf('họ tên')>=0||header0.indexOf('email')>=0||header0.indexOf('mssv')>=0) lines.shift();
+  var roster=lines.map(parseImportLine);
+  if(roster.length===0){ alert('Chưa có dòng nào để xem trước.'); return; }
+  IMPORT_ROWS=computeImportRows(roster);
+  renderImportPreviewTable();
+}
+function doImportConfirm(){
+  var mode=document.getElementById('impClassMode').value;
+  var payload={rows: IMPORT_ROWS.filter(function(r){return r.status==='ok';})
+    .map(function(r){return {uid:r.uid, mssv:r.mssv, name:r.name, email:r.email||''};})};
+
+  if(mode==='existing'){
+    var classId=document.getElementById('impExistingClass').value;
+    if(!classId){alert('Chọn 1 lớp có sẵn.');return;}
+    payload.classId=classId;
+  }else{
+    var name=document.getElementById('impClassName').value.trim();
+    if(!name){alert('Nhập tên lớp, hoặc chuyển sang "Thêm vào lớp đã có".');return;}
+    payload.newClass={
+      name:name,
+      course:document.getElementById('impClassCourse').value,
+      schedule:document.getElementById('impClassSchedule').value.trim()||'—'
+    };
+  }
+
+  var btn=document.querySelector('#impFoot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
+  var tId=showToast('Đang import danh sách sinh viên…','loading');
+  gasPost('importStudents',payload).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Import thất bại — thử lại.','error'); if(btn){btn.disabled=false;} return; }
+    IMPORT_ROWS=[];
+    S.classTab=res.classId;
+    updateToast(tId,'Đã import '+(res.created!=null?res.created:'')+' tài khoản.','success');
+    closeModal();
+    refreshAndRender(function(){ goAdmin('groups'); });
+  }).catch(function(err){
+    updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err);
+    if(btn){btn.disabled=false;}
+  });
+}
+
 
 /* ---- Template ---- */
 function renderTemplates(){
-  var h='<div class="alert demo"><b>Phần demo.</b> Cấu trúc mỗi bài khác nhau nên cách cấu hình template sẽ thống nhất riêng cho từng bài.</div>';
+  var h='<div class="alert info">Mỗi bài thí nghiệm có cấu trúc số liệu và công thức riêng, được cấu hình thành 1 mẫu báo cáo (module) độc lập. Bài chưa có mẫu sẽ không hiển thị cho sinh viên chọn làm.</div>';
   DB.courses.forEach(function(c){
-    var labs=DB.labs[c.code]||[];
+    var labs=labsForCourse(c.code);
     h+='<div class="panel"><div class="panel-head"><h3>'+c.code+' — '+c.name+'</h3></div>';
     h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:50px;">Bài</th><th>Tên bài</th><th style="width:150px;">Template</th><th style="width:120px;"></th></tr></thead><tbody>';
     labs.forEach(function(l){
       var has=!!getLabModule(c.code,l.no);
       h+='<tr><td><b>'+l.no+'</b></td><td>'+(has?getLabModule(c.code,l.no).title:l.title)+'</td>';
       h+='<td>'+(has?'<span class="status graded">Đã cấu hình</span>':'<span class="status empty">Chưa có</span>')+'</td>';
-      h+='<td><button class="btn-ghost btn-sm" onclick="alert(\'Màn hình cấu hình template sẽ thiết kế riêng cho từng bài.\')">'+(has?'Sửa':'Tạo')+'</button></td></tr>';
+      h+='<td><button class="btn-ghost btn-sm" onclick="alert(\'Mỗi bài cần cấu hình riêng trực tiếp trong mã nguồn hệ thống. Liên hệ người phụ trách kỹ thuật để thêm mẫu cho bài này.\')">'+(has?'Sửa':'Tạo')+'</button></td></tr>';
     });
     h+='</tbody></table></div></div>';
   });
   document.getElementById('adminBody').innerHTML=h;
 }
 </script>
+<!-- ==================== MODULE TỪNG BÀI THÍ NGHIỆM ====================
+     Mỗi bài = 1 file riêng trong thư mục labs/, tự đăng ký qua registerLabModule().
+     Danh sách file cần nạp nằm trong labs/manifest.js (KHÔNG nằm trong trang này) —
+     từ nay thêm 1 bài mới chỉ cần: (1) tạo file labs/BaiN-....js, (2) thêm đúng 1
+     dòng tên file vào labs/manifest.js. Không cần sửa lại trang này nữa, TRỪ KHI
+     bài mới cần thêm năng lực mới cho engine (hiếm khi xảy ra). -->
+<script src="labs/manifest.js"></script>
+<script>
+  (window.LAB_FILES||[]).forEach(function(filename){
+    var s=document.createElement('script');
+    s.src='labs/'+filename;
+    /* QUAN TRỌNG: script tạo bằng createElement() mặc định async=true (tải
+       xong file nào chạy file đó, KHÔNG theo đúng thứ tự trong danh sách).
+       Một số bài (vd Bài 4 gộp PHYS100 dùng lại code Bài 6A/6B qua
+       window.Lab6AShared/Lab6BShared) cần file mình phụ thuộc chạy TRƯỚC —
+       đặt async=false để trình duyệt tải song song nhưng vẫn CHẠY đúng thứ
+       tự khai báo trong manifest.js. */
+    s.async=false;
+    document.body.appendChild(s);
+  });
+</script>
+
 </body>
 </html>
