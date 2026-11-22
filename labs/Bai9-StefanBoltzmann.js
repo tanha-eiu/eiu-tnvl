@@ -140,7 +140,7 @@ function buildLab9Doc(mode){
   h+='<p class="formula-line">ΔR(t<sub>R</sub>)<sub>ht</sub> = ('+LabUtils.frac('ΔU<sub>ht</sub>','U<sub>g</sub>')+' + '+LabUtils.frac('ΔI<sub>ht</sub>','I<sub>g</sub>')+')·R(t<sub>R</sub>)<sub>g</sub> &nbsp; ; &nbsp; ΔR(t<sub>R</sub>) = ΔR(t<sub>R</sub>)<sub>ht</sub> + <span class="ol">ΔR(t<sub>R</sub>)</span></p>';
   h+='<p class="formula-line">R<sub>0</sub> = '+LabUtils.frac('<span class="ol">R(t<sub>R</sub>)</span>','1+α·t<sub>R</sub>+β·t<sub>R</sub>²')+' &nbsp; ; &nbsp; '+LabUtils.frac('ΔR<sub>0</sub>','R<sub>0</sub>')+' = '+LabUtils.frac('ΔR(t<sub>R</sub>)','<span class="ol">R(t<sub>R</sub>)</span>')+' + '+LabUtils.frac('α+2β·t<sub>R</sub>','1+α·t<sub>R</sub>+β·t<sub>R</sub>²')+'·Δt<sub>R</sub></p>';
   h+='<p class="hint">Với α = 4,82·10⁻³, β = 6,76·10⁻⁷ (hệ số nhiệt điện trở dây tóc, coi như hằng số cho trước — không phải α "1 độ chia" ở công thức sai số phía trên).</p>';
-  h+=LabUtils.workBlock('w-r0','Trình bày cách tính R̄(tR), ΔR̄(tR), ΔUht, ΔIht, ΔR(tR)ht, ΔR(tR) rồi suy ra R0, ΔR0 theo các công thức trên, sau đó điền kết quả vào khung "Chốt kết quả" bên dưới.');
+  h+=LabUtils.workBlock('w-r0','Trình bày cách tính <span class="ol">R</span>(tR), <span class="ol">ΔR</span>(tR), ΔUht, ΔIht, ΔR(tR)ht, ΔR(tR) rồi suy ra R0, ΔR0 theo các công thức trên, sau đó điền kết quả vào khung "Chốt kết quả" bên dưới.');
   h+='<div class="resbox">';
   h+='<div class="resline"><span class="rt">R<sub>0</sub> = (<span class="ol">R<sub>0</sub></span> ± ΔR<sub>0</sub>) =</span>';
   h+='<div class="cpf mf" data-mf="res-R0-mean"></div><span class="rt" style="min-width:0;">±</span><div class="cpf mf" data-mf="res-R0-derr"></div>';

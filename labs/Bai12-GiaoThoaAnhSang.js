@@ -113,7 +113,7 @@ function buildLab12Doc(mode){
   h+=buildBangAB();
   h+='<div class="instr">Tiêu cự thấu kính phụ: f = <input data-f="f-val" value="300" style="width:56px;">mm , Δf<sub>ht</sub> = <input data-f="f-dht" value="15" style="width:44px;">mm</div>';
   h+='<div class="instr">Cấp chính xác dụng cụ: ΔB<sub>ht</sub> = <input data-f="B-dht" value="0.05" style="width:50px;">mm , Δb<sub>ht</sub> = <input data-f="b-dht" value="1" style="width:44px;">mm</div>';
-  h+='<p class="hint">B. Bỏ thấu kính phụ ra, đo bề rộng p của '+N_VAN+' vân sáng liên tiếp trên màn bằng thước kẹp (mỗi p là khoảng cách giữa '+N_VAN+' khoảng vân sáng liên tiếp). Cột Δp sinh viên tự tính (|p̄−pᵢ|, hệ thống không tự điền hộ).</p>';
+  h+='<p class="hint">B. Bỏ thấu kính phụ ra, đo bề rộng p của '+N_VAN+' vân sáng liên tiếp trên màn bằng thước kẹp (mỗi p là khoảng cách giữa '+N_VAN+' khoảng vân sáng liên tiếp). Cột Δp sinh viên tự tính (|<span class="ol">p</span>−pᵢ|, hệ thống không tự điền hộ).</p>';
   h+=buildBangP();
   h+='<div class="instr">Cấp chính xác thước kẹp: Δp<sub>ht</sub> = <input data-f="p-dht" value="0.05" style="width:50px;">mm &nbsp;·&nbsp; Số vân sáng liên tiếp: n = '+N_VAN+' (cố định theo phương pháp).</div></div>';
 
@@ -121,8 +121,8 @@ function buildLab12Doc(mode){
 
   h+='<h3 class="sub-title">1. Tính khoảng cách hai điểm sáng cho bởi lưỡng lăng kính Fresnel (d) và sai số</h3>';
   h+='<p class="formula-line">Tính giá trị: d = '+LabUtils.frac('B·f','b−f')+' &nbsp; ; &nbsp; sai số: '+LabUtils.frac('Δd','<span class="ol">d</span>')+' = '+LabUtils.frac('ΔB<sub>ht</sub>','<span class="ol">B</span>')+' + |'+LabUtils.frac('1','f')+' + '+LabUtils.frac('1','b−f')+'|Δf<sub>ht</sub> + |'+LabUtils.frac('1','b−f')+'|Δb<sub>ht</sub></p>';
-  h+='<p class="hint">Dùng B̄, b̄ (trung bình 3 lần đo) trong công thức sai số hệ thống trên; cộng thêm sai số ngẫu nhiên Δd̄=Σ|d̄−dᵢ|/3 để được Δd tổng.</p>';
-  h+=LabUtils.workBlock('w-d','Trình bày cách tính d cho từng lần đo (d₁, d₂, d₃), d̄, và sai số Δd (hệ thống + ngẫu nhiên) rồi điền kết quả vào khung "Kết quả" bên dưới.');
+  h+='<p class="hint">Dùng <span class="ol">B</span>, <span class="ol">b</span> (trung bình 3 lần đo) trong công thức sai số hệ thống trên; cộng thêm sai số ngẫu nhiên <span class="ol">Δd</span>=Σ|<span class="ol">d</span>−dᵢ|/3 để được Δd tổng.</p>';
+  h+=LabUtils.workBlock('w-d','Trình bày cách tính d cho từng lần đo (d₁, d₂, d₃), <span class="ol">d</span>, và sai số Δd (hệ thống + ngẫu nhiên) rồi điền kết quả vào khung "Kết quả" bên dưới.');
   h+='<div class="resbox">';
   h+=resPairLine({short:'d',mean:'res-d-mean',err:'res-d-derr'}, 'd', 'mm', 'res-d', grade);
   h+='</div>';
@@ -130,7 +130,7 @@ function buildLab12Doc(mode){
   h+='<h3 class="sub-title">2. Tính g và a</h3>';
   h+='<p class="formula-line">Tính giá trị: g = '+LabUtils.frac('b·f','b−f')+' &nbsp; ; &nbsp; a = g + b</p>';
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('Δg','<span class="ol">g</span>')+' = |'+LabUtils.frac('1','<span class="ol">b</span>')+' − '+LabUtils.frac('1','<span class="ol">b</span>−f')+'|Δb<sub>ht</sub> + |'+LabUtils.frac('1','f')+' + '+LabUtils.frac('1','<span class="ol">b</span>−f')+'|Δf<sub>ht</sub> &nbsp; ; &nbsp; Δa = Δb<sub>ht</sub> + Δg</p>';
-  h+='<p class="hint">Dùng b̄ (trung bình 3 lần đo) trong công thức sai số hệ thống trên; cộng thêm sai số ngẫu nhiên Δḡ=Σ|ḡ−gᵢ|/3 để được Δg tổng, rồi suy ra Δa.</p>';
+  h+='<p class="hint">Dùng <span class="ol">b</span> (trung bình 3 lần đo) trong công thức sai số hệ thống trên; cộng thêm sai số ngẫu nhiên Δḡ=Σ|ḡ−gᵢ|/3 để được Δg tổng, rồi suy ra Δa.</p>';
   h+=LabUtils.workBlock('w-a','Trình bày cách tính g₁,g₂,g₃, ḡ, a₁,a₂,a₃, ā và sai số Δa rồi điền kết quả vào khung "Kết quả" bên dưới.');
   h+='<div class="resbox">';
   h+=resPairLine({short:'a',mean:'res-a-mean',err:'res-a-derr'}, 'a', 'mm', 'res-a', grade);
@@ -138,8 +138,8 @@ function buildLab12Doc(mode){
 
   h+='<h3 class="sub-title">3. Tính bước sóng λ</h3>';
   h+='<p class="formula-line">Tính giá trị: λ = '+LabUtils.frac('p·d','n·a')+' &nbsp; ; &nbsp; sai số: '+LabUtils.frac('Δλ','<span class="ol">λ</span>')+' = '+LabUtils.frac('Δp','<span class="ol">p</span>')+' + '+LabUtils.frac('Δd','<span class="ol">d</span>')+' + '+LabUtils.frac('Δa','<span class="ol">a</span>')+'</p>';
-  h+='<p class="hint">Δp = Δp<sub>ht</sub> (cấp chính xác thước kẹp) + Δp̄ (ngẫu nhiên, Δp̄=Σ|p̄−pᵢ|/3). Kết quả λ đổi ra nm (1mm = 10⁶nm).</p>';
-  h+=LabUtils.workBlock('w-lambda','Trình bày cách tính p̄, Δp, λ̄ và Δλ rồi điền kết quả (Kết quả cuối) vào khung bên dưới.');
+  h+='<p class="hint">Δp = Δp<sub>ht</sub> (cấp chính xác thước kẹp) + <span class="ol">Δp</span> (ngẫu nhiên, <span class="ol">Δp</span>=Σ|<span class="ol">p</span>−pᵢ|/3). Kết quả λ đổi ra nm (1mm = 10⁶nm).</p>';
+  h+=LabUtils.workBlock('w-lambda','Trình bày cách tính <span class="ol">p</span>, Δp, <span class="ol">λ</span> và Δλ rồi điền kết quả (Kết quả cuối) vào khung bên dưới.');
   h+='<div class="resbox">';
   h+=resPairLine({short:'λ',mean:'res-lambda-mean',err:'res-lambda-derr'}, 'λ', 'nm', 'res-lambda', grade);
   h+='</div>';

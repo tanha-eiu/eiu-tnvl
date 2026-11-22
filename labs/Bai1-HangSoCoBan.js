@@ -56,7 +56,7 @@ function buildMatPanel_Bai1(cfg){
   h+='<div class="subsub">b) Các giá trị sai số</div>';
   h+=LabUtils.workBlock(id+'-w-err','Trình bày cách tính sai số của từng đại lượng a, b, c, m: sai số tuyệt đối từng lần đo, sai số trung bình, sai số toàn phần.');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số trung bình</div><div class="'+LabUtils.cpGridClass()+'">';
-  QTY_BAI1.forEach(function(q){ h+=LabUtils.cpItem(id+'-dmean-'+q.k,'Δ'+q.k+'\u0304 =',q.u); });
+  QTY_BAI1.forEach(function(q){ h+=LabUtils.cpItem(id+'-dmean-'+q.k,'<span class="ol">Δ'+q.k+'</span> =',q.u); });
   h+='</div></div>';
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số toàn phần</div><div class="'+LabUtils.cpGridClass()+'">';
   QTY_BAI1.forEach(function(q){ h+=LabUtils.cpItem(id+'-dfull-'+q.k,'Δ'+q.k+' =',q.u); });

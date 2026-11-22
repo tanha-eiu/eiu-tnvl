@@ -111,7 +111,7 @@ function buildLab6BSections(mode, P){
   h+='<p class="formula-line">Từ &nbsp;R<sub>X</sub> = ρ·'+LabUtils.frac('l','A')+'&nbsp;&nbsp;&nbsp;&nbsp;suy ra&nbsp;&nbsp;&nbsp;&nbsp;ρ = '+LabUtils.frac('π·d²·R<sub>X</sub>','4·l')+'</p>';
   h+='<p class="formula-line">'+LabUtils.frac('Δρ','<span class="ol">ρ</span>')+' = '+LabUtils.frac('Δπ','π')+' + '+LabUtils.frac('2·Δd','d')+' + '+LabUtils.frac('ΔR<sub>X</sub>','R<sub>X</sub>')+'</p>';
   h+='<p class="hint"><b>Lưu ý:</b> đổi đơn vị d và l về mét (m) trước khi thế vào công thức tính ρ.</p>';
-  h+=LabUtils.workBlock(P+'w-rho','Trình bày cách tính ρ̄ và Δρ cho cả 2 dây Cu-Ni và Cu-Zn (d = 0,5 mm), lấy R<sub>X</sub>, ΔR<sub>X</sub> tương ứng từ Bảng 2.');
+  h+=LabUtils.workBlock(P+'w-rho','Trình bày cách tính <span class="ol">ρ</span> và Δρ cho cả 2 dây Cu-Ni và Cu-Zn (d = 0,5 mm), lấy R<sub>X</sub>, ΔR<sub>X</sub> tương ứng từ Bảng 2.');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">VI. Kết quả</h2>';

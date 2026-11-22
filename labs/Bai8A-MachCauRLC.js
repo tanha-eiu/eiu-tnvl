@@ -104,8 +104,8 @@ function buildRPart(mode, P){
   h+='<p class="hint">Tính điện trở từ vị trí cân bằng x trên thước trượt:</p>';
   h+='<p class="formula-line">Tính giá trị: R<sub>X</sub> = R·'+LabUtils.frac('x','l−x')+'</p>';
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('ΔR<sub>X</sub>','R<sub>X</sub>')+' = '+LabUtils.frac('ΔR','R')+' + |'+LabUtils.frac('1','x')+' + '+LabUtils.frac('1','l−x')+'|·Δx + |−'+LabUtils.frac('1','l−x')+'|·Δl</p>';
-  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + Δx̄ (Δx̄ lấy ở hàng "Trung bình" của Bảng 1) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
-  h+=LabUtils.workBlock(P+'w-r','Trình bày cách tính x̄, Δx̄ (hàng Trung bình ở Bảng 1) rồi R<sub>X</sub>, ΔR<sub>X</sub> theo công thức trên, cho cả 2 điện trở mẫu 680Ω và 2200Ω, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
+  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + <span class="ol">Δx</span> (<span class="ol">Δx</span> lấy ở hàng "Trung bình" của Bảng 1) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
+  h+=LabUtils.workBlock(P+'w-r','Trình bày cách tính từng Δxᵢ = |<span class="ol">x</span> − xᵢ| (điền vào cột Δx ở Bảng 1, từng lần đo — chỉ x là số liệu đo), rồi <span class="ol">x</span>, <span class="ol">Δx</span> (hàng Trung bình) và R<sub>X</sub>, ΔR<sub>X</sub> theo công thức trên, cho cả 2 điện trở mẫu 680Ω và 2200Ω, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">VI. Kết quả</h2>';
@@ -160,8 +160,8 @@ function buildLPart(mode, P){
   h+='<p class="hint">Tính điện cảm từ vị trí cân bằng x trên thước trượt:</p>';
   h+='<p class="formula-line">Tính giá trị: L<sub>X</sub> = L<sub>n</sub>·'+LabUtils.frac('x','l−x')+'</p>';
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('ΔL<sub>X</sub>','L<sub>X</sub>')+' = '+LabUtils.frac('ΔL<sub>n</sub>','L<sub>n</sub>')+' + |'+LabUtils.frac('1','x')+' + '+LabUtils.frac('1','l−x')+'|·Δx + |−'+LabUtils.frac('1','l−x')+'|·Δl</p>';
-  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + Δx̄ (Δx̄ lấy ở hàng "Trung bình" của Bảng 2) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
-  h+=LabUtils.workBlock(P+'w-l','Trình bày cách tính x̄, Δx̄ (hàng Trung bình ở Bảng 2) rồi L<sub>X</sub>, ΔL<sub>X</sub> theo công thức trên, cho cả 2 cuộn dây mẫu 2mH và 9mH, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
+  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + <span class="ol">Δx</span> (<span class="ol">Δx</span> lấy ở hàng "Trung bình" của Bảng 2) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
+  h+=LabUtils.workBlock(P+'w-l','Trình bày cách tính từng Δxᵢ = |<span class="ol">x</span> − xᵢ| (điền vào cột Δx ở Bảng 2, từng lần đo — chỉ x là số liệu đo), rồi <span class="ol">x</span>, <span class="ol">Δx</span> (hàng Trung bình) và L<sub>X</sub>, ΔL<sub>X</sub> theo công thức trên, cho cả 2 cuộn dây mẫu 2mH và 9mH, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">VI. Kết quả</h2>';

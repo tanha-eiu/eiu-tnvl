@@ -88,14 +88,14 @@ function buildLab10ADoc(mode){
   h+='<div class="subsub">a) Thấu kính hội tụ — Phương pháp Silbermann</div>';
   h+='<p class="formula-line">Tính giá trị: f₁ = '+LabUtils.frac('D₀','4')+' &nbsp; ; &nbsp; <span class="ol">f₁</span> = Σf₁ᵢ / 3</p>';
   h+='<p class="formula-line">và sai số: Δf₁<sub>ht</sub> = '+LabUtils.frac('ΔD₀<sub>ht</sub>','4')+' &nbsp; ; &nbsp; Δf₁ = Δf₁<sub>ht</sub> + <span class="ol">Δf₁</span> &nbsp;(ΔD₀<sub>ht</sub> = CCX thước)</p>';
-  h+=LabUtils.workBlock('w-f1','Trình bày cách tính f̄₁, Δf̄₁, Δf₁ theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
+  h+=LabUtils.workBlock('w-f1','Trình bày cách tính <span class="ol">f₁</span>, <span class="ol">Δf₁</span>, Δf₁ theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
 
   h+='<div class="subsub">b) Thấu kính hội tụ — Phương pháp Bessel</div>';
   h+='<p class="formula-line">Tính giá trị: f₂ = '+LabUtils.frac('d²−e²','4d')+' &nbsp; ; &nbsp; <span class="ol">f₂</span> = Σf₂ᵢ / 3</p>';
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('Δf₂<sub>ht</sub>','f₂<sub>g</sub>')+' = |'+LabUtils.frac('2d<sub>g</sub>','d<sub>g</sub>²−e<sub>g</sub>²')+' − '+LabUtils.frac('1','d<sub>g</sub>')+'|·Δd<sub>ht</sub> + |'+LabUtils.frac('2e<sub>g</sub>','d<sub>g</sub>²−e<sub>g</sub>²')+'|·Δe<sub>ht</sub></p>';
   h+='<p class="formula-line">Δf₂ = Δf₂<sub>ht</sub> + <span class="ol">Δf₂</span></p>';
   h+='<p class="hint">Với (d<sub>g</sub>, e<sub>g</sub>, f₂<sub>g</sub>) lấy ở LẦN ĐO 2 làm cặp giá trị đại diện, Δd<sub>ht</sub>=Δe<sub>ht</sub>=CCX thước.</p>';
-  h+=LabUtils.workBlock('w-f2','Trình bày cách tính f̄₂, Δf̄₂, Δf₂ theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
+  h+=LabUtils.workBlock('w-f2','Trình bày cách tính <span class="ol">f₂</span>, <span class="ol">Δf₂</span>, Δf₂ theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
 
   h+='<div class="subsub">IV. Ghi kết quả và làm tròn số — Tiêu cự thấu kính</div><div class="resbox">';
   h+='<div class="resline"><span class="rt">f₁ = (<span class="ol">f₁</span> ± Δf₁) =</span>';

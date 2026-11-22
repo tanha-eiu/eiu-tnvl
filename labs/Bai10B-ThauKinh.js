@@ -83,7 +83,7 @@ function buildLab10BDoc(mode){
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('Δf<sub>Z2ht</sub>','f<sub>Z2g</sub>')+' = |'+LabUtils.frac('1','b<sub>2g</sub>')+' − '+LabUtils.frac('1','b<sub>2g</sub>−g<sub>2g</sub>')+'|·Δb<sub>2ht</sub> + |'+LabUtils.frac('1','g<sub>2g</sub>')+' − '+LabUtils.frac('1','b<sub>2g</sub>−g<sub>2g</sub>')+'|·Δg<sub>2ht</sub></p>';
   h+='<p class="formula-line">Δf<sub>Z2</sub> = Δf<sub>Z2ht</sub> + <span class="ol">Δf<sub>Z2</sub></span></p>';
   h+='<p class="hint">Với (b<sub>2g</sub>, g<sub>2g</sub>, f<sub>Z2g</sub>) lấy ở LẦN ĐO 2 làm cặp giá trị đại diện, Δb<sub>2ht</sub>=Δg<sub>2ht</sub>=CCX thước milimet.</p>';
-  h+=LabUtils.workBlock('w-fz','Trình bày cách tính f̄<sub>Z2</sub>, Δf̄<sub>Z2</sub>, Δf<sub>Z2</sub> theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
+  h+=LabUtils.workBlock('w-fz','Trình bày cách tính <span class="ol">f<sub>Z2</sub></span>, <span class="ol">Δf<sub>Z2</sub></span>, Δf<sub>Z2</sub> theo công thức trên rồi điền kết quả vào khung "Ghi kết quả" ở mục IV bên dưới.');
 
   h+='<div class="subsub">IV. Ghi kết quả và làm tròn số — Tiêu cự thấu kính</div><div class="resbox">';
   h+='<div class="resline"><span class="rt">f<sub>Z2</sub> = (<span class="ol">f<sub>Z2</sub></span> ± Δf<sub>Z2</sub>) =</span>';

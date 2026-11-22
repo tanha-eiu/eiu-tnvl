@@ -93,8 +93,12 @@ function buildATable(){
   A_LABELS.forEach(function(lb){ h+='<th>a = '+lb+' m</th>'; });
   h+='</tr></thead><tbody>';
 
-  h+='<tr class="mean"><td class="rl">a² (m²)</td>';
-  A_VALUES.forEach(function(a,i){ h+='<td id="a2-disp-'+i+'">'+(a*a).toFixed(4)+'</td>'; });
+  /* a² là giá trị TÍNH RA (không phải số đo) nên sinh viên tự tính và tự điền,
+     đúng quy định của môn: mọi số trong bảng không phải số liệu đo đều phải có
+     phần trình bày tính toán kèm theo (xem workBlock 'w-aT'). Trước đây hàng này
+     được hệ thống tự điền sẵn nên sinh viên không phải trình bày gì. */
+  h+='<tr class="dc"><td class="rl">a² (m²)</td>';
+  A_VALUES.forEach(function(a,i){ h+='<td><input data-f="a2-'+i+'"></td>'; });
   h+='</tr>';
 
   ['Tc (s)','Tn (s)','<span class="ol">T</span> (s)','T² (s²)'].forEach(function(rowLabel,ri){
@@ -132,19 +136,23 @@ function buildLab3Doc(mode){
   h+='</div>';
 
   h+=buildPhiTable();
-  h+='<p class="hint">Tz = d·F ; D = '+LabUtils.frac('Tz','φ')+' ; ΔD (mỗi cột) = |<span class="ol">D</span> − D tại cột đó| — sinh viên tự tính từng cột.</p>';
+  h+='<p class="hint">Chỉ F là số liệu đo trực tiếp. Tz, D, ΔD ở mỗi cột đều là giá trị tính ra — phải trình bày cách tính ở ô bên dưới rồi mới điền vào bảng.</p>';
+  h+=LabUtils.workBlock('w-TzD','Trình bày cách tính Tz, D và ΔD cho từng cột φ (viết công thức, thế số tại 1 cột làm ví dụ minh họa, các cột còn lại tính tương tự) rồi điền đủ vào Bảng 1 ở trên.<br>'
+    +'<span class="mformula">'
+    +'Tz = d·F &nbsp;;&nbsp; D = '+LabUtils.frac('Tz','φ')+' &nbsp;;&nbsp; ΔD (mỗi cột) = |<span class="ol">D</span> − D tại cột đó|'
+    +'</span>');
 
   h+='<div class="panel" style="margin:14px 0 22px;"><div class="panel-body">';
   h+='<div style="position:relative;height:280px;"><canvas id="lab3ChartTz"></canvas></div>';
   h+='<p class="hint" style="margin:10px 0 0;">Đồ thị Tz(φ) chỉ mang tính minh họa — D vẫn tính trực tiếp từ bảng số liệu, không đọc từ đồ thị.</p>';
   h+='</div></div>';
 
-  h+=LabUtils.workBlock('w-D','Trình bày cách tính <span class="ol">D</span> (trung bình 6 giá trị D) và Δ<span class="ol">D</span> (trung bình 6 giá trị ΔD).');
+  h+=LabUtils.workBlock('w-D','Trình bày cách tính <span class="ol">D</span> (trung bình 6 giá trị D) và <span class="ol">ΔD</span> (trung bình 6 giá trị ΔD).');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — hệ số xoắn lò xo</div><div class="'+LabUtils.cpGridClass()+'">';
-  h+=LabUtils.cpItem('Dmean','<span class="ol">D</span> =','N·m/rad')+LabUtils.cpItem('dDmean','Δ<span class="ol">D</span> =','N·m/rad');
+  h+=LabUtils.cpItem('Dmean','<span class="ol">D</span> =','N·m/rad')+LabUtils.cpItem('dDmean','<span class="ol">ΔD</span> =','N·m/rad');
   h+='</div></div>';
 
-  h+=LabUtils.workBlock('w-Dht','Trình bày cách tính sai số hệ thống ΔTz_ht, ΔD_ht (dùng số liệu tại φ = 2π làm mốc, theo đúng cách trình bày trong tài liệu hướng dẫn) và sai số toàn phần ΔD = ΔD_ht + Δ<span class="ol">D</span>.');
+  h+=LabUtils.workBlock('w-Dht','Trình bày cách tính sai số hệ thống ΔTz_ht, ΔD_ht (dùng số liệu tại φ = 2π làm mốc, theo đúng cách trình bày trong tài liệu hướng dẫn) và sai số toàn phần ΔD = ΔD_ht + <span class="ol">ΔD</span>.');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số toàn phần D</div><div class="'+LabUtils.cpGridClass()+'">';
   h+=LabUtils.cpItem('dDfull','ΔD =','N·m/rad');
   h+='</div></div>';
@@ -169,14 +177,17 @@ function buildLab3Doc(mode){
   /* ---------- Phần 2: T² theo a² (Steiner, minh họa) ---------- */
   h+='<div class="sec"><h2 class="sec-title">II.2. Khảo sát chu kì dao động theo a² (kiểm định định luật Steiner)</h2>';
   h+=buildATable();
-  h+='<p class="hint">Tc, Tn là 2 lần đo tại mỗi vị trí a; <span class="ol">T</span> = '+LabUtils.frac('Tc+Tn','2')+'; T² = <span class="ol">T</span>². Cột a² đã tự tính sẵn vì a là vị trí cố định theo thiết bị, không phải số liệu đo.</p>';
+  h+='<p class="hint">Chỉ Tc, Tn là số liệu đo trực tiếp (2 lần đo tại mỗi vị trí a). Các hàng a², <span class="ol">T</span> và T² đều là giá trị tính ra — phải trình bày cách tính ở ô bên dưới rồi mới điền vào bảng.</p>';
+  h+=LabUtils.workBlock('w-aT','Trình bày cách tính a², <span class="ol">T</span> và T² cho từng vị trí a (viết công thức, thế số tại 1 vị trí làm ví dụ minh họa, các vị trí còn lại tính tương tự) rồi điền đủ vào bảng ở trên.<br>'
+    +'<span class="mformula">'
+    +'a² &nbsp;;&nbsp; <span class="ol">T</span> = '+LabUtils.frac('Tc + Tn','2')+' &nbsp;;&nbsp; T² = <span class="ol">T</span>²'
+    +'</span>');
 
   h+='<div class="panel" style="margin:14px 0 22px;"><div class="panel-body">';
   h+='<div style="position:relative;height:280px;"><canvas id="lab3ChartSteiner"></canvas></div>';
   h+='<p class="hint" style="margin:10px 0 0;">Đồ thị minh họa quan hệ tuyến tính giữa T² và a² — không dùng để đọc thêm giá trị nào, chỉ để kiểm định trực quan định luật Steiner.</p>';
   h+='</div></div>';
 
-  h+=LabUtils.workBlock('w-steiner','Nhận xét mối quan hệ giữa T² và a² trên đồ thị — có tuyến tính không? Kết quả này xác nhận điều gì về định luật Steiner?');
   h+='</div></div>';
   return h;
 }

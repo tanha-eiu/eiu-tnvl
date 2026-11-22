@@ -144,6 +144,11 @@ function buildLab2Doc(mode, courseLabel){
   h+='<p class="hint">Tự đọc giao điểm 2 đường T₁, T₂ trên Đồ thị 2 rồi điền vào đây — hệ thống chỉ đối chiếu, không tự điền hộ.</p>';
   h+=buildT12Table();
 
+  h+='</div>';   /* đóng mục II. Thiếu thẻ này nên mục III bị lồng vào trong mục II,
+                    và thẻ đóng cuối hàm bị dùng hết cho hai mục đó — <div class="sheet">
+                    không bao giờ được đóng, kéo theo thanh chấm điểm lọt vào trong
+                    #docRoot và bị đặt readonly cùng với nội dung báo cáo. */
+
   h+='<div class="sec"><h2 class="sec-title">III. Tính toán và xử lí số liệu</h2>';
 
   h+='<div class="subsub">a) Chu kì trung bình</div>';
@@ -153,9 +158,9 @@ function buildLab2Doc(mode, courseLabel){
   h+='</div></div>';
 
   h+='<div class="subsub">b) Sai số của T</div>';
-  h+=LabUtils.workBlock('w-dT','Trình bày cách tính Δ<span class="ol">T<sub>1</sub></span>, Δ<span class="ol">T<sub>2</sub></span>, Δ<span class="ol">T</span> và sai số toàn phần ΔT = (ΔT)dụng cụ + Δ<span class="ol">T</span>.');
+  h+=LabUtils.workBlock('w-dT','Trình bày cách tính <span class="ol">ΔT<sub>1</sub></span>, <span class="ol">ΔT<sub>2</sub></span>, <span class="ol">ΔT</span> và sai số toàn phần ΔT = (ΔT)dụng cụ + <span class="ol">ΔT</span>.');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — sai số của T</div><div class="'+LabUtils.cpGridClass()+'">';
-  h+=LabUtils.cpItem('dT1tb-full','Δ<span class="ol">T<sub>1</sub></span> =','s')+LabUtils.cpItem('dT2tb-full','Δ<span class="ol">T<sub>2</sub></span> =','s')+LabUtils.cpItem('res-dT','ΔT =','s');
+  h+=LabUtils.cpItem('dT1tb-full','<span class="ol">ΔT<sub>1</sub></span> =','s')+LabUtils.cpItem('dT2tb-full','<span class="ol">ΔT<sub>2</sub></span> =','s')+LabUtils.cpItem('res-dT','ΔT =','s');
   h+='</div></div>';
 
   h+='<div class="subsub">c) Gia tốc trọng trường</div>';

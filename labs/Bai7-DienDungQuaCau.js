@@ -135,7 +135,7 @@ function buildTabContent(cfg){
   h+='<p class="formula-line">C<sub>Co</sub> = C<sub>Ca</sub>·a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;và sai số: '
     +LabUtils.frac('ΔC<sub>Co</sub>','C<sub>Co</sub>')+' = '+LabUtils.frac('ΔC<sub>Ca</sub>','C<sub>Ca</sub>')+' + '+LabUtils.frac('Δa','a')+'</p>';
   h+='<div class="instr">Với: C<sub>Ca</sub> (nF): <input data-f="'+P+'const-Cca" value="10"> &nbsp;(ΔC<sub>Ca</sub> = 5%C<sub>Ca</sub>)</div>';
-  h+=LabUtils.workBlock(P+'w-tt','Trình bày cách tính a, S², Δa và C<sub>Co</sub> (trực tiếp) theo các công thức trên, từ 8 cặp (U₂,U₁) đã đo ở Bảng số liệu, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
+  h+=LabUtils.workBlock(P+'w-tt','Trình bày cách tính a, U₁ᵢ*, cột (U₁ᵢ − U₁ᵢ*)², S², Δa và C<sub>Co</sub> (trực tiếp) theo các công thức trên, từ 8 cặp (U₂,U₁) đã đo ở Bảng số liệu — chỉ U₂ và U₁ là số liệu đo, cột (U₁ᵢ − U₁ᵢ*)² là giá trị tính ra nên phải trình bày trước khi điền vào bảng. Sau đó điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
 
   h+='<p class="hint"><b>2. Gián tiếp</b> — công thức lý thuyết quả cầu cô lập, để đối chiếu với kết quả trực tiếp ở trên:</p>';
   h+='<p class="formula-line">C<sub>Co</sub> = 4·π·ε₀·R</p>';

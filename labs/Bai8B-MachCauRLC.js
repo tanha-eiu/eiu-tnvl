@@ -85,8 +85,8 @@ function buildCPart(mode, P){
   h+='<p class="hint">Tính điện dung từ vị trí cân bằng x trên thước trượt (LƯU Ý: công thức tụ điện lấy (l−x)/x — nghịch đảo so với công thức điện trở/cuộn dây):</p>';
   h+='<p class="formula-line">Tính giá trị: C<sub>X</sub> = C<sub>n</sub>·'+LabUtils.frac('l−x','x')+'</p>';
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('ΔC<sub>X</sub>','C<sub>X</sub>')+' = '+LabUtils.frac('ΔC<sub>n</sub>','C<sub>n</sub>')+' + |'+LabUtils.frac('1','l−x')+' − '+LabUtils.frac('1','x')+'|·Δx + |'+LabUtils.frac('1','l−x')+'|·Δl</p>';
-  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + Δx̄ (Δx̄ lấy ở hàng "Trung bình" của Bảng 3) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
-  h+=LabUtils.workBlock(P+'w-c','Trình bày cách tính x̄, Δx̄ (hàng Trung bình ở Bảng 3) rồi C<sub>X</sub>, ΔC<sub>X</sub> theo công thức trên, cho cả 2 tụ điện mẫu 10nF và 100nF, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
+  h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + <span class="ol">Δx</span> (<span class="ol">Δx</span> lấy ở hàng "Trung bình" của Bảng 3) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
+  h+=LabUtils.workBlock(P+'w-c','Trình bày cách tính từng Δxᵢ = |<span class="ol">x</span> − xᵢ| (điền vào cột Δx ở Bảng 3, từng lần đo — chỉ x là số liệu đo), rồi <span class="ol">x</span>, <span class="ol">Δx</span> (hàng Trung bình) và C<sub>X</sub>, ΔC<sub>X</sub> theo công thức trên, cho cả 2 tụ điện mẫu 10nF và 100nF, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">VI. Kết quả</h2>';

@@ -124,11 +124,15 @@ function buildLab4Doc(mode, courseLabel, labLabel){
 
   h+='<h3 class="sub-title">Bảng 1 — Va chạm đàn hồi</h3>';
   h+=buildElasticTable();
-  h+='<p class="hint">v₁='+LabUtils.frac('s','t₁')+' ; v₁\'='+LabUtils.frac('s','t₁\'')+' ; v₂\'='+LabUtils.frac('s','t₂\'')+' — sinh viên tự tính. Bảng này dùng chung cho cả 2 tab "Đàn hồi" bên dưới, không cần nhập lại.</p>';
+  h+='<p class="hint">v₁='+LabUtils.frac('s','t₁')+' ; v₁\'='+LabUtils.frac('s','t₁\'')+' ; v₂\'='+LabUtils.frac('s','t₂\'')+'. Bảng này dùng chung cho cả 2 tab "Đàn hồi" bên dưới, không cần nhập lại.</p>';
 
   h+='<h3 class="sub-title">Bảng 2 — Va chạm mềm (2 vật dính nhau sau va chạm)</h3>';
   h+=buildSoftTable();
-  h+='<p class="hint">v₁='+LabUtils.frac('s','t₁')+' ; v\'=v₁\'=v₂\'='+LabUtils.frac('s','t₁\'')+' — sinh viên tự tính. Bảng này dùng chung cho cả 2 tab "Mềm" bên dưới.</p>';
+  h+='<p class="hint">v₁='+LabUtils.frac('s','t₁')+' ; v\'=v₁\'=v₂\'='+LabUtils.frac('s','t₁\'')+'. Bảng này dùng chung cho cả 2 tab "Mềm" bên dưới.</p>';
+  /* Chỉ các cột thời gian t là số liệu đo trực tiếp; mọi cột vận tốc đều là giá
+     trị tính ra nên phải có phần trình bày tính toán trước khi điền vào bảng. */
+  h+=LabUtils.workBlock('w-v','Trình bày cách tính các cột vận tốc ở Bảng 1 và Bảng 2 (v₁, v₁\', v₂\', v\') — viết công thức, thế số tại 1 giá trị m₂ làm ví dụ minh họa, các giá trị còn lại tính tương tự — rồi điền đủ vào 2 bảng ở trên. Chỉ các cột thời gian t là số liệu đo trực tiếp.<br>'
+    +'<span class="mformula">v = '+LabUtils.frac('s','t')+'</span>');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">III. Tính toán và xử lí số liệu</h2>';

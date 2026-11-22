@@ -93,7 +93,7 @@ function buildTabContent(cfg, mode){
 
   h+='<p class="formula-line">Tính sai số: '+LabUtils.frac('ΔX<sub>ht</sub>','<span class="ol">X</span>')+' = '+LabUtils.frac('ΔU<sub>ht</sub>','U<sub>g</sub>')+' + 2·'+LabUtils.frac('ΔI<sub>ht</sub>','I<sub>g</sub>')+' &nbsp; ; &nbsp; ΔX = ΔX<sub>ht</sub> + <span class="ol">ΔX</span></p>';
   h+='<p class="hint">ΔU<sub>ht</sub>=δ%·U<sub>g</sub>+n·α ; ΔI<sub>ht</sub>=δ%·I<sub>g</sub>+n·α — dùng hàng U=220V (hàng thứ 5/9) làm giá trị đại diện U<sub>g</sub>, I<sub>g</sub>.</p>';
-  h+=LabUtils.workBlock(P+'w-dX','Trình bày cách tính X̄, ΔX̄, ΔX<sub>ht</sub>, ΔX rồi điền kết quả vào khung "Kết quả" bên dưới.');
+  h+=LabUtils.workBlock(P+'w-dX','Trình bày cách tính <span class="ol">X</span>, <span class="ol">ΔX</span>, ΔX<sub>ht</sub>, ΔX rồi điền kết quả vào khung "Kết quả" bên dưới.');
 
   h+='<div class="resbox">';
   h+='<div class="resline"><span class="rt">'+cfg.resLabel+': e/m = (<span class="ol">X</span> ± ΔX) =</span>';

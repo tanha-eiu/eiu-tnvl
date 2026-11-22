@@ -134,11 +134,11 @@ function buildLab5Doc(mode){
 
   h+='<h3 class="sub-title">A. Khối lượng viên bi 2 (3 lần đo)</h3>';
   h+=buildPairedTable({rows:[1,2,3], key:'m2', unit:'g', valueLabel:'m₂', deltaLabel:'Δm₂'});
-  h+=LabUtils.workBlock('w-m2','Trình bày cách tính từng Δm₂ᵢ = |<span class="ol">m₂</span> − m₂ᵢ| (điền vào cột Δm₂ ở bảng trên, từng lần đo), rồi <span class="ol">m₂</span> và Δ<span class="ol">m₂</span> (điền vào hàng Trung bình).');
+  h+=LabUtils.workBlock('w-m2','Trình bày cách tính từng Δm₂ᵢ = |<span class="ol">m₂</span> − m₂ᵢ| (điền vào cột Δm₂ ở bảng trên, từng lần đo), rồi <span class="ol">m₂</span> và <span class="ol">Δm₂</span> (điền vào hàng Trung bình).');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — khối lượng viên bi 2</div><div class="'+LabUtils.cpGridClass()+'">';
   h+=LabUtils.cpItem('m2mean','<span class="ol">m₂</span> =','g')+LabUtils.cpItem('dm2full','Δm₂ =','g');
   h+='</div></div>';
-  h+='<p class="hint">Δm₂ = (Δm₂)<sub>ht</sub> + Δ<span class="ol">m₂</span></p>';
+  h+='<p class="hint">Δm₂ = (Δm₂)<sub>ht</sub> + <span class="ol">Δm₂</span></p>';
 
   h+='<h3 class="sub-title">B. Khối lượng riêng viên bi 2</h3>';
   h+=LabUtils.workBlock('w-rho2','Trình bày cách tính ρ₂ và sai số tương đối Δρ₂/<span class="ol">ρ₂</span>.<br>'
@@ -152,11 +152,11 @@ function buildLab5Doc(mode){
 
   h+='<h3 class="sub-title">C. Hệ số nhớt η của nước dùng viên bi số 1 ở 298,15 K (25°C)</h3>';
   h+=buildPairedTable({rows:[1,2,3,4,5], key:'t25', unit:'s', valueLabel:'t (H₂O)', deltaLabel:'Δt'});
-  h+=LabUtils.workBlock('w-t25','Trình bày cách tính từng Δt₂₅ᵢ = |<span class="ol">t₂₅</span> − tᵢ| (điền vào cột Δt ở bảng trên, từng lần đo), rồi <span class="ol">t₂₅</span> và Δ<span class="ol">t₂₅</span> (điền vào hàng Trung bình).');
+  h+=LabUtils.workBlock('w-t25','Trình bày cách tính từng Δt₂₅ᵢ = |<span class="ol">t₂₅</span> − tᵢ| (điền vào cột Δt ở bảng trên, từng lần đo), rồi <span class="ol">t₂₅</span> và <span class="ol">Δt₂₅</span> (điền vào hàng Trung bình).');
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — thời gian rơi ở 25°C</div><div class="'+LabUtils.cpGridClass()+'">';
   h+=LabUtils.cpItem('t25mean','<span class="ol">t₂₅</span> =','s')+LabUtils.cpItem('dt25full','Δt₂₅ =','s');
   h+='</div></div>';
-  h+='<p class="hint">Δt₂₅ = (Δt)<sub>ht</sub> + Δ<span class="ol">t₂₅</span></p>';
+  h+='<p class="hint">Δt₂₅ = (Δt)<sub>ht</sub> + <span class="ol">Δt₂₅</span></p>';
 
   h+='<h3 class="sub-title">D. Hệ số K của nhớt kế (viên bi 1 và 2)</h3>';
   h+='<div class="alert warn"><b>Lưu ý quan trọng khi tính K₁, K₂:</b> phải đổi d, D, s sang <b>mét</b> (đơn vị SI) rồi tính K theo công thức, kết quả lúc này có đơn vị <b>m²/s²</b>. Sau đó mới đổi sang <b>mPa·s·cm³/g·s</b> bằng hệ số quy đổi <b>1 m²/s² = 10⁶ mPa·s·cm³/g·s</b>. Không được thế trực tiếp d, D, s bằng mm vào công thức rồi đổi đơn vị ngay — phải tính xong ở hệ SI trước.</div>';
