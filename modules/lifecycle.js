@@ -1,0 +1,414 @@
+/* =====================================================================
+   VÒNG ĐỜI BÀI (giai đoạn 3) — cần schedule.js, rawfields.js, Code.gs v10
+   ---------------------------------------------------------------------
+   Trạng thái hiển thị:
+     Chưa làm → Đã lấy số liệu → Bản nháp → Đã nộp → Đã chấm
+                                   ↘ Yêu cầu chỉnh sửa → Nộp lại sau chỉnh sửa → Đã chấm
+   Số liệu thô (rawfields.js): chỉ nhập được trong giờ buổi làm TN của nhóm với
+   bài đó (theo lịch + xoay vòng). Khoá khi GV xác nhận, hoặc tự khoá khi hết
+   giờ. GV mở lại được đến một thời điểm. Máy chủ ghi đè các ô này khi đã khoá.
+   ===================================================================== */
+
+function lcNow(){ return (typeof srvNow==='function') ? srvNow() : new Date(); }
+
+/* Bài không còn sửa được: đã nộp, đã chấm, đã nộp lại, hoặc bị trả về mà quá hạn. */
+function reportLockedClient(r){
+  if(!r) return false;
+  if(r.status==='submitted'||r.status==='graded'||r.status==='resubmitted') return true;
+  if(r.status==='returned') return !!(r.returnDeadline && lcNow()>new Date(r.returnDeadline));
+  return false;
+}
+
+/* Giờ buổi làm TN của nhóm với bài này (từ lịch + bảng xoay vòng). */
+function tnWindowClient(g, lab){
+  var c=classOf(g.classId); if(!c) return null;
+  var rot=c.rotation||{}, ss=sessionsOfClass(c.id), hit=null;
+  Object.keys(rot).forEach(function(no){
+    if(hit) return;
+    if(String((rot[no]||{})[g.id])===String(lab)){
+      var s=ss.find(function(x){ return x.no===Number(no) && x.kind==='tn'; });
+      if(s) hit=s;
+    }
+  });
+  if(!hit) return null;
+  var today=srvToday(), hm=srvHM();
+  return { no:hit.no, date:hit.date, start:hit.start, end:hit.end,
+           inside: hit.date===today && hm>=hit.start && hm<hit.end,
+           past: hit.date<today || (hit.date===today && hm>=hit.end) };
+}
+
+/* Còn được nhập số liệu thô không, và vì sao. */
+function rawInfo(r, g, lab){
+  var keys=rawKeysFor(g.course, lab);
+  if(!keys.length) return {keys:[], editable:true, state:'none', msg:''};
+  var win=tnWindowClient(g, lab);
+  var until=r.rawOpenUntil?new Date(r.rawOpenUntil):null, now=lcNow();
+  if(r.rawState==='confirmed') return {keys:keys, editable:false, state:'confirmed', win:win,
+    msg:'Số liệu thô đã được giảng viên xác nhận lúc '+fmtDT(r.rawAt)+' — không sửa được nữa.'};
+  if(until && now<until) return {keys:keys, editable:true, state:'reopened', win:win,
+    msg:'Giảng viên mở lại cho nhập số liệu thô đến '+fmtDT(r.rawOpenUntil)+'.'};
+  if(!win) return {keys:keys, editable:true, state:'free', win:null,
+    msg:'Bài chưa được xếp lịch: số liệu thô sẽ khoá khi giảng viên xác nhận.'};
+  if(win.inside) return {keys:keys, editable:true, state:'open', win:win,
+    msg:'Đang trong buổi làm thí nghiệm: nhập số liệu thô trước '+win.end+'. Hết giờ hệ thống tự khoá.'};
+  if(win.past) return {keys:keys, editable:false, state:'auto', win:win,
+    msg:'Buổi làm thí nghiệm đã kết thúc ('+thuName(sdThu(win.date))+' '+fmtDMY(win.date)+', '+win.start+'–'+win.end+'): số liệu thô đã khoá. Cần sửa thì liên hệ giảng viên.'};
+  return {keys:keys, editable:false, state:'before', win:win,
+    msg:'Số liệu thô chỉ nhập được trong buổi làm thí nghiệm: '+thuName(sdThu(win.date))+' '+fmtDMY(win.date)+', '+win.start+'–'+win.end+'.'};
+}
+
+/* Trạng thái hiển thị cho SV và GV. */
+function reportPhase(r, g){
+  if(!r) return 'empty';
+  if(isInGrading(r.status)) return r.status;
+  var lab=r.lab, keys=rawKeysFor(r.course, lab);
+  var rawDone=false, ref=null;
+  if(keys.length){
+    if(r.rawState==='confirmed'){ rawDone=true; ref=r.rawAt; }
+    else if(r.rawCount>0){
+      var win=g?tnWindowClient(g, lab):null;
+      var until=r.rawOpenUntil?new Date(r.rawOpenUntil):null;
+      if(win && win.past && !(until && lcNow()<until)){ rawDone=true; ref=win.date+'T'+win.end; }
+    }
+  }
+  if(rawDone){
+    /* sửa báo cáo sau khi chốt số liệu (quá 2 phút) thì coi là đang viết bản nháp */
+    var t=ref?new Date(ref).getTime():0;
+    if(r.lastEditAt && t && new Date(r.lastEditAt).getTime()>t+120000) return 'draft';
+    return 'rawdone';
+  }
+  return r.status==='draft'?'draft':'empty';
+}
+
+/* ---------- trang báo cáo của sinh viên ---------- */
+function lcReportBanners(r, g, lab, locked){
+  var h='';
+  if(r.status==='returned' && !locked){
+    h+='<div class="lc-ret"><div class="lc-ret-t">Giảng viên yêu cầu chỉnh sửa bài này</div>'
+      +(r.returnNote?'<div class="lc-ret-n">'+esc(r.returnNote).replace(/\n/g,'<br>')+'</div>':'')
+      +'<div class="lc-ret-f"><span>Hạn nộp lại: <b>'+fmtDT(r.returnDeadline)+'</b>. Quá hạn bài tự khoá.</span>'
+      +'<button class="btn-primary" onclick="resubmitReport('+JSON.stringify(lab)+')">Nộp lại bài này</button></div></div>';
+  }
+  if(!locked){
+    var ri=rawInfo(r,g,lab);
+    if(ri.keys.length) h+='<div class="lc-raw '+(ri.editable?'on':'off')+'"><span class="lc-raw-key"></span><span class="lc-raw-msg">'+esc(ri.msg)+'</span>'
+      +'<button class="btn-primary btn-sm lc-raw-btn" onclick="openRawSheet()"'+(ri.editable?'':' style="display:none"')+'>Nhập số liệu nhanh</button></div>';
+  }
+  return h;
+}
+var LC_TIMER=null;
+function lcAfterInit(r, g, lab, locked){
+  S.rawKeysCur=null; S.lcCtx=null;
+  if(LC_TIMER){ clearInterval(LC_TIMER); LC_TIMER=null; }
+  if(locked) return;
+  var ri=rawInfo(r,g,lab);
+  if(!ri.keys.length) return;
+  S.rawKeysCur=ri.keys; S.lcCtx={r:r,g:g,lab:lab,editable:ri.editable};
+  lcApplyRaw();
+  /* hết giờ trong lúc đang mở trang: tự khoá ô số liệu thô */
+  LC_TIMER=setInterval(function(){
+    if(S.lab!==lab || !S.lcCtx){ clearInterval(LC_TIMER); LC_TIMER=null; return; }
+    var now=rawInfo(r,g,lab);
+    if(now.editable!==S.lcCtx.editable){
+      S.lcCtx.editable=now.editable; lcApplyRaw();
+      var b=document.querySelector('.lc-raw'); if(b){ b.className='lc-raw '+(now.editable?'on':'off'); b.querySelector('.lc-raw-msg').textContent=now.msg;
+        var bb=b.querySelector('.lc-raw-btn'); if(bb) bb.style.display=now.editable?'':'none'; }
+      if(!now.editable) closeRawSheet();
+    }
+  }, 20000);
+}
+function lcApplyRaw(){
+  var c=S.lcCtx; if(!c || !S.rawKeysCur) return;
+  if(S.openRawAfterLoad && c.editable && document.querySelector('#docRoot')){ S.openRawAfterLoad=false; setTimeout(openRawSheet,50); }
+  S.rawKeysCur.forEach(function(k){
+    var el=document.querySelector('#docRoot [data-f="'+k+'"]'); if(!el) return;
+    el.classList.add('raw-cell');
+    el.setAttribute('inputmode','decimal');      /* bàn phím số trên điện thoại */
+    if(c.editable){ el.classList.remove('raw-locked'); if(!el.classList.contains('rt-locked')) el.readOnly=false; el.title='Số liệu thô'; }
+    else { el.classList.add('raw-locked'); el.readOnly=true; el.title='Số liệu thô đã khoá'; }
+  });
+}
+/* =====================================================================
+   FORM NHẬP NHANH SỐ LIỆU THÔ (điện thoại, máy tính bảng)
+   Bảng báo cáo rộng, nhập trên điện thoại phải cuộn ngang rất mệt. Form này
+   liệt kê các ô số liệu thô theo hàng dọc, MỖI Ô GẮN THẲNG VỚI Ô TRONG BẢNG
+   BÁO CÁO: gõ ở đây là bảng báo cáo đổi theo (và đồng bộ cho cả nhóm), không
+   phải nhập lại. Nhãn ô lấy từ tiêu đề cột + tên hàng của chính bảng.
+   ===================================================================== */
+function rawFieldLabel(el){
+  var td=el.closest('td');
+  if(td){
+    var tr=td.parentNode, table=td.closest('table'), idx=Array.prototype.indexOf.call(tr.children,td);
+    var heads=[], best=null;
+    table.querySelectorAll('thead tr').forEach(function(r){ if(!best || r.children.length>=best.children.length) best=r; });
+    if(best){ var off=tr.children.length-best.children.length; var th=best.children[idx-off]; if(th) heads.push(th.textContent.trim()); }
+    var first=tr.children[0]; var row=first&&first!==td&&!first.querySelector('input')?first.textContent.trim():'';
+    if(row && /^\d+$/.test(row)) row='Lần '+row;
+    return {main:heads[0]||'', sub:row};
+  }
+  /* ô ngoài bảng (độ chính xác dụng cụ): chữ đứng ngay trước ô và đơn vị ngay sau */
+  var before='', after='', n=el.previousSibling;
+  while(n && !(n.nodeType===1 && n.matches('input'))){ before=(n.textContent||'')+before; n=n.previousSibling; }
+  n=el.nextSibling; if(n && n.nodeType===3) after=n.textContent;
+  before=before.replace(/^[\s\S]*[;:]\s*/,'').replace(/[\s=]+$/,'').replace(/^[\s=;]+/,'').trim();
+  var u=(after.match(/\(([^)]+)\)/)||[])[1]||'';
+  return {main:(before||'Độ chính xác')+(u?' ('+u+')':''), sub:''};
+}
+function rawFieldGroup(el){
+  var box=el.closest('.tscroll')||el.closest('table')||el.closest('.instr');
+  var t='', p=box;
+  for(var i=0;i<6 && p;i++){
+    var prev=p.previousElementSibling;
+    while(prev){ var b=prev.matches('.instr')?prev.querySelector('b'):null;
+      if(b){ t=b.textContent.trim(); break; }
+      if(prev.matches('h2,h3,.sub-title')){ t=prev.textContent.trim(); break; }
+      prev=prev.previousElementSibling; }
+    if(t) break; p=p.parentElement;
+  }
+  if(el.closest('.instr')){ var b2=el.closest('.instr').querySelector('b'); t=(b2?b2.textContent.trim()+' — ':'')+'độ chính xác dụng cụ'; }
+  var tab=el.closest('.mat-panel'); if(tab){ var tb=document.querySelector('#docRoot .mat-tab[data-mat="'+tab.dataset.matp+'"]'); if(tb) t=tb.textContent.trim()+(t?' · '+t:''); }
+  return t||'Số liệu';
+}
+function openRawSheet(){
+  var c=S.lcCtx; if(!c || !c.editable || !S.rawKeysCur) return;
+  var groups=[], idx={};
+  S.rawKeysCur.forEach(function(k){
+    var el=document.querySelector('#docRoot [data-f="'+k+'"]'); if(!el) return;
+    var g=rawFieldGroup(el); if(!(g in idx)){ idx[g]=groups.length; groups.push({t:g,f:[]}); }
+    groups[idx[g]].f.push({k:k, el:el, lb:rawFieldLabel(el)});
+  });
+  var filled=0, total=0;
+  var h='<div class="rs-bg" id="rawSheet"><div class="rs"><div class="rs-head"><div><div class="rs-t">Nhập số liệu thô</div><div class="rs-s">Bài '+esc(String(c.lab))+' · gắn trực tiếp với bảng trong báo cáo</div></div>'
+    +'<button class="rs-x" onclick="closeRawSheet(true)" aria-label="Đóng">×</button></div><div class="rs-body">';
+  groups.forEach(function(g){
+    h+='<div class="rs-g"><div class="rs-gt">'+esc(g.t)+'</div>';
+    g.f.forEach(function(f){
+      total++; if(String(f.el.value).trim()!=='') filled++;
+      h+='<label class="rs-row"><span class="rs-l">'+esc(f.lb.sub||'')+(f.lb.sub&&f.lb.main?' · ':'')+'<b>'+esc(f.lb.main)+'</b></span>'
+        +'<input class="rs-in" data-k="'+esc(f.k)+'" inputmode="decimal" enterkeyhint="next" value="'+esc(f.el.value)+'"'+(f.el.classList.contains('rt-locked')?' disabled title="Bạn cùng nhóm đang nhập ô này"':'')+'></label>';
+    });
+    h+='</div>';
+  });
+  h+='</div><div class="rs-foot"><span id="rsCount">'+filled+'/'+total+' ô đã có số liệu</span><button class="btn-primary" onclick="closeRawSheet(true)">Xong & lưu</button></div></div></div>';
+  var d=document.createElement('div'); d.innerHTML=h; document.body.appendChild(d.firstChild);
+  document.body.classList.add('rs-open');
+  var ins=document.querySelectorAll('#rawSheet .rs-in');
+  ins.forEach(function(inp,i){
+    inp.addEventListener('input',function(){
+      var el=document.querySelector('#docRoot [data-f="'+inp.dataset.k+'"]'); if(!el) return;
+      el.value=inp.value; el.dispatchEvent(new Event('input',{bubbles:true}));
+      var n=0; ins.forEach(function(x){ if(String(x.value).trim()!=='') n++; });
+      document.getElementById('rsCount').textContent=n+'/'+ins.length+' ô đã có số liệu';
+    });
+    inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); var nx=ins[i+1]; if(nx) nx.focus(); else inp.blur(); } });
+  });
+}
+function closeRawSheet(save){
+  var x=document.getElementById('rawSheet'); if(!x) return;
+  x.remove(); document.body.classList.remove('rs-open');
+  if(save && typeof dirty!=='undefined' && dirty) saveDraft();
+}
+
+function resubmitReport(lab){
+  var g=groupOf(S.user.groupId);
+  if(!confirm('Nộp lại bài '+lab+'? Sau khi nộp lại, bài sẽ khoá để giảng viên chấm.')) return;
+  var go=function(){
+    var tId=showToast('Đang nộp lại…','loading');
+    gasPost('resubmitReport',{groupId:g.id, course:g.course, lab:lab}).then(function(res){
+      if(!res||!res.ok){ updateToast(tId,res&&res.error==='past-deadline'?'Đã quá hạn nộp lại.':'Không nộp lại được — thử lại.','error'); return; }
+      updateToast(tId,'Đã nộp lại bài '+lab+'.','success');
+      dirty=false; refreshAndRender(function(){ goReport(lab); });
+    });
+  };
+  /* lưu bản đang sửa trước khi nộp lại */
+  if(typeof dirty!=='undefined' && dirty){ saveDraft(); setTimeout(go, 1500); } else go();
+}
+
+/* =====================================================================
+   GIẢNG VIÊN — trả bài chỉnh sửa
+   ===================================================================== */
+function openReturnReport(gid, course, lab){
+  var d=new Date(lcNow().getTime()+7*86400000), p=function(n){return n<10?'0'+n:''+n;};
+  var dv=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T23:59';
+  var g=groupOf(gid);
+  var b='<p style="margin:0 0 10px;">'+esc(course)+' · Bài '+lab+' · '+esc(g?g.name:gid)+'</p>'
+    +'<div class="field"><label>Nhận xét, yêu cầu chỉnh sửa (sinh viên sẽ thấy)</label><textarea id="rtNote" rows="4" placeholder="Ví dụ: Tính lại sai số tuyệt đối ở bảng 2, bổ sung đơn vị."></textarea></div>'
+    +'<div class="field"><label>Hạn nộp lại</label><input id="rtDl" type="datetime-local" value="'+dv+'"></div>'
+    +'<p class="tiny muted" style="margin:0;">Chỉ bài này được mở cho nhóm sửa, các bài khác vẫn khoá. Điểm hiện tại (nếu có) được lưu lại làm "điểm lần 1"; khi nhóm nộp lại, thầy chấm lại như bình thường. Quá hạn mà chưa nộp lại thì bài tự khoá.</p>';
+  modalOpen('Yêu cầu chỉnh sửa', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="sendReturnReport(\''+esc(gid)+'\',\''+esc(course)+'\','+lab+')">Trả bài</button>', 520);
+}
+function sendReturnReport(gid, course, lab){
+  var note=document.getElementById('rtNote').value.trim(), dl=document.getElementById('rtDl').value;
+  if(!note){ alert('Nhập nhận xét để sinh viên biết cần sửa gì.'); return; }
+  if(!dl){ alert('Chọn hạn nộp lại.'); return; }
+  var tId=showToast('Đang trả bài…','loading');
+  gasPost('returnReport',{groupId:gid, course:course, lab:lab, note:note, deadline:new Date(dl).toISOString()}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,{'bad-deadline':'Hạn nộp lại phải sau thời điểm hiện tại.','forbidden':'Lớp này không thuộc quyền của bạn.','not-submitted':'Bài chưa nộp.'}[res&&res.error]||'Không trả bài được.','error'); return; }
+    updateToast(tId,'Đã trả bài '+lab+' cho nhóm chỉnh sửa.','success');
+    closeModal(); refreshAndRender(function(){ goAdmin(S.adminTab||'submissions'); });
+  });
+}
+
+/* =====================================================================
+   GIẢNG VIÊN — tab "Số liệu TN": xác nhận / mở lại số liệu thô theo buổi
+   ===================================================================== */
+function renderRawTab(){
+  var host=document.getElementById('adminBody');
+  var classes=DB.classes.slice();
+  if(!classes.length){ host.innerHTML='<div class="alert info">Chưa có lớp nào.</div>'; return; }
+  if(!S.rawClass || !classOf(S.rawClass)) S.rawClass=classes[0].id;
+  var c=classOf(S.rawClass), tns=sessionsOfClass(c.id).filter(function(s){ return s.kind==='tn'; });
+  var today=srvToday();
+  if(!S.rawNo || !tns.some(function(s){return s.no===S.rawNo;})){
+    var cur=tns.filter(function(s){ return s.date<=today; }).pop() || tns[0];
+    S.rawNo=cur?cur.no:null;
+  }
+  var h='<div class="sch-bar"><select onchange="S.rawClass=this.value;S.rawNo=null;renderRawTab()" style="min-width:220px;">';
+  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' ('+esc(x.course)+')</option>'; });
+  h+='</select>';
+  if(tns.length){
+    h+='<select onchange="S.rawNo=Number(this.value);renderRawTab()">';
+    tns.forEach(function(s){ h+='<option value="'+s.no+'"'+(s.no===S.rawNo?' selected':'')+'>Buổi '+s.no+' · '+thuShort(sdThu(s.date))+' '+fmtDMY(s.date)+(s.date===today?' (hôm nay)':'')+'</option>'; });
+    h+='</select>';
+  }
+  h+='<div style="flex:1"></div><button class="btn-ghost btn-sm" onclick="refreshAndRender(function(){goAdmin(\'raw\');})">Tải lại</button>';
+  h+='<button class="btn-primary btn-sm" onclick="rawConfirmAll()">Xác nhận tất cả</button></div>';
+  if(!tns.length){ host.innerHTML=h+'<div class="alert info">Lớp chưa có lịch. Tạo lịch ở tab <b>Lịch học</b>.</div>'; return; }
+  var s=tns.find(function(x){return x.no===S.rawNo;});
+  h+='<p class="tiny muted" style="margin:-4px 0 10px;">Sinh viên chỉ nhập được số liệu thô trong giờ buổi này ('+esc(s.start)+'–'+esc(s.end)+'). Hết giờ hệ thống tự khoá; thầy xác nhận sớm hơn thì khoá ngay. Cần đo lại thì bấm <b>Mở lại</b>.</p>';
+
+  var rot=(c.rotation||{})[String(s.no)]||{};
+  var groups=sortedGroups(c.id);
+  h+='<div class="panel"><div class="panel-body flush"><table class="list"><thead><tr><th style="width:110px;">Nhóm</th><th>Bài</th><th style="width:150px;">Số liệu thô</th><th style="width:230px;">Tình trạng</th><th style="width:250px;"></th></tr></thead><tbody>';
+  if(!groups.length) h+='<tr><td colspan="5" class="muted">Lớp chưa có nhóm.</td></tr>';
+  groups.forEach(function(g){
+    var lab=rot[g.id];
+    if(lab===undefined||lab===''){ h+='<tr><td><b>'+esc(g.name)+'</b></td><td colspan="4" class="muted">Chưa xếp bài cho buổi này</td></tr>'; return; }
+    var r=ensureReport(g.id,c.course,Number(lab)), keys=rawKeysFor(c.course,lab), ri=rawInfo(r,g,lab);
+    var n=r.rawCount||0, tot=keys.length;
+    var st = r.rawState==='confirmed' ? '<span class="status rawdone">Đã xác nhận '+fmtDT(r.rawAt).split(' ').pop()+'</span>'
+      : ri.state==='reopened' ? '<span class="status draft">Mở lại đến '+fmtDT(r.rawOpenUntil)+'</span>'
+      : ri.state==='open' ? '<span class="status submitted">Đang nhập</span>'
+      : ri.state==='auto' ? '<span class="status rawdone">Tự khoá khi hết giờ</span>'
+      : ri.state==='before' ? '<span class="status empty">Chưa đến giờ</span>'
+      : '<span class="status empty">—</span>';
+    h+='<tr><td><b>'+esc(g.name)+'</b></td><td>'+esc(labTitle(c.course,lab))+'</td>'
+      +'<td>'+(tot?'<div class="lc-bar"><i style="width:'+Math.round(n*100/tot)+'%"></i></div><span class="tiny">'+n+'/'+tot+' ô</span>':'<span class="tiny muted">bài chưa định nghĩa ô số liệu thô</span>')+'</td>'
+      +'<td>'+st+'</td><td style="text-align:right;white-space:nowrap;">'
+      +'<button class="btn-ghost btn-sm" onclick="rawView(\''+esc(g.id)+'\','+JSON.stringify(lab)+')">Xem</button> '
+      +(r.rawState!=='confirmed'&&tot?'<button class="btn-ghost btn-sm" onclick="rawConfirm(\''+esc(g.id)+'\','+JSON.stringify(lab)+')">Xác nhận</button> ':'')
+      +(tot?'<button class="btn-ghost btn-sm" onclick="rawReopenAsk(\''+esc(g.id)+'\','+JSON.stringify(lab)+')">Mở lại</button>':'')+'</td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  host.innerHTML=h;
+}
+function rawConfirm(gid, lab, silent){
+  var g=groupOf(gid);
+  var job=gasPost('rawConfirm',{groupId:gid, course:g.course, lab:lab, rawKeys:JSON.stringify(rawKeysFor(g.course,lab))});
+  if(silent) return job;
+  var tId=showToast('Đang xác nhận…','loading');
+  job.then(function(res){
+    if(!res||!res.ok){ updateToast(tId,'Không xác nhận được.','error'); return; }
+    updateToast(tId,'Đã xác nhận số liệu '+g.name+' ('+res.rawCount+' ô).','success');
+    refreshAndRender(function(){ goAdmin('raw'); });
+  });
+}
+function rawConfirmAll(){
+  var c=classOf(S.rawClass), rot=(c.rotation||{})[String(S.rawNo)]||{};
+  var list=sortedGroups(c.id).filter(function(g){ var lab=rot[g.id]; if(lab===undefined||lab==='') return false;
+    var r=reportOf(g.id,c.course,Number(lab)); return rawKeysFor(c.course,lab).length && !(r&&r.rawState==='confirmed'); });
+  if(!list.length){ alert('Không còn nhóm nào cần xác nhận ở buổi này.'); return; }
+  if(!confirm('Xác nhận số liệu thô của '+list.length+' nhóm ở buổi '+S.rawNo+'? Sau khi xác nhận, sinh viên không sửa được các ô số liệu thô.')) return;
+  var tId=showToast('Đang xác nhận '+list.length+' nhóm…','loading');
+  list.reduce(function(p,g){ return p.then(function(){ return rawConfirm(g.id, rot[g.id], true); }); }, Promise.resolve())
+    .then(function(){ updateToast(tId,'Đã xác nhận '+list.length+' nhóm.','success'); refreshAndRender(function(){ goAdmin('raw'); }); });
+}
+function rawReopenAsk(gid, lab){
+  var g=groupOf(gid);
+  var b='<p style="margin:0 0 10px;">'+esc(g.name)+' · '+esc(labTitle(g.course,lab))+'</p><div class="att-pick">';
+  [[15,'15 phút'],[30,'30 phút'],[60,'1 giờ'],[0,'Đến hết ngày hôm nay']].forEach(function(o){
+    b+='<button class="btn-ghost" onclick="rawReopen(\''+esc(gid)+'\','+JSON.stringify(lab)+','+o[0]+')">'+o[1]+'</button>'; });
+  b+='</div><p class="tiny muted" style="margin:10px 0 0;">Trong thời gian mở lại, nhóm nhập/sửa được số liệu thô kể cả ngoài giờ buổi học. Hết thời gian thì tự khoá lại.</p>';
+  modalOpen('Mở lại số liệu thô', b, null, 460);
+}
+function rawReopen(gid, lab, minutes){
+  var g=groupOf(gid), now=lcNow(), until;
+  if(minutes>0) until=new Date(now.getTime()+minutes*60000);
+  else { until=new Date(now); until.setHours(23,59,0,0); }
+  gasPost('rawReopen',{groupId:gid, course:g.course, lab:lab, until:until.toISOString()}).then(function(res){
+    if(!res||!res.ok){ alert('Không mở lại được.'); return; }
+    closeModal(); showToast('Đã mở lại đến '+fmtDT(until.toISOString())+'.','success');
+    refreshAndRender(function(){ goAdmin('raw'); });
+  });
+}
+/* Xem nhanh số liệu thô của một nhóm: dựng mẫu báo cáo, điền giá trị, chỉ giữ
+   các bảng có ô số liệu thô. */
+function rawView(gid, lab){
+  var g=groupOf(gid), mod=getLabModule(g.course,lab), keys=rawKeysFor(g.course,lab);
+  if(!mod){ alert('Bài chưa có mẫu báo cáo.'); return; }
+  modalOpen('Số liệu thô · '+esc(g.name)+' · Bài '+lab, '<div class="muted">Đang tải…</div>', null, 980);
+  ensureReportData(gid,g.course,Number(lab)).then(function(data){
+    var d=document.createElement('div'); d.innerHTML=mod.buildDoc('view');
+    var f=(data&&data.fields)||{};
+    d.querySelectorAll('input[data-f]').forEach(function(i){
+      var k=i.dataset.f, sp=document.createElement('span');
+      sp.textContent=f[k]==null?'':f[k];
+      sp.className=keys.indexOf(k)>=0?'lc-v raw':'lc-v';
+      i.replaceWith(sp);
+    });
+    var parts=[];
+    d.querySelectorAll('.instr, table.data').forEach(function(t){
+      if(t.querySelector('.lc-v.raw')){ var w=t.closest('.tscroll')||t; if(parts.indexOf(w)<0) parts.push(w); }
+    });
+    var body=document.querySelector('#modalHost .modal-body');
+    if(!body) return;
+    body.innerHTML='<p class="tiny muted" style="margin:0 0 10px;">Ô viền xanh là số liệu thô. '+(data?'':'Nhóm chưa lưu nội dung nào.')+'</p><div class="lc-view">'+parts.map(function(p){return p.outerHTML;}).join('')+'</div>';
+  });
+}
+
+/* ---------- CSS ---------- */
+(function(){
+  if(document.getElementById('lcCss')) return;
+  var st=document.createElement('style'); st.id='lcCss';
+  st.textContent=[
+  '#docRoot input.raw-cell{box-shadow:inset 0 0 0 2px rgba(0,137,123,.55);background:rgba(0,137,123,.06);}',
+  '#docRoot input.raw-cell.raw-locked{box-shadow:inset 0 0 0 1px rgba(0,137,123,.35);background:rgba(120,130,140,.10);color:var(--ink-soft);cursor:not-allowed;}',
+  '.lc-raw{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;margin:0 0 12px;font-size:13.5px;}',
+  '.lc-raw.on{background:rgba(0,137,123,.08);color:#00695c;border:1px solid rgba(0,137,123,.3);}',
+  '.lc-raw.off{background:var(--surface);color:var(--ink-soft);border:1px solid var(--line);}',
+  '.lc-raw-key{width:18px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 2px rgba(0,137,123,.55);background:rgba(0,137,123,.06);flex:none;}',
+  '.lc-ret{border:1px solid rgba(198,40,40,.35);background:rgba(198,40,40,.05);border-radius:12px;padding:14px 16px;margin:0 0 12px;}',
+  '.lc-ret-t{font-weight:700;color:#c62828;margin-bottom:6px;}',
+  '.lc-ret-n{font-size:14px;color:var(--ink);background:var(--surface);border-radius:8px;padding:8px 10px;margin-bottom:10px;}',
+  '.lc-ret-f{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13.5px;}',
+  '.lc-bar{display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--line-soft);margin-right:6px;vertical-align:middle;overflow:hidden;}',
+  '.lc-bar i{display:block;height:100%;background:#00897b;}',
+  '.lc-view{overflow-x:auto;}',
+  '.lc-view table.data{margin-bottom:12px;}',
+  '.lc-v{display:inline-block;min-width:36px;padding:2px 4px;}',
+  '.lc-v.raw{box-shadow:inset 0 0 0 2px rgba(0,137,123,.55);border-radius:4px;font-weight:600;}',
+  '.lc-raw-msg{flex:1;}',
+  '.lcc-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface);font-size:13.5px;color:var(--ink-soft);}',
+  '.lc-raw-btn{flex:none;}',
+  'body.rs-open{overflow:hidden;}',
+  '.rs-bg{position:fixed;inset:0;z-index:90;background:rgba(10,20,30,.45);display:flex;justify-content:center;align-items:flex-end;}',
+  '.rs{background:var(--paper,var(--surface));width:100%;max-width:640px;height:92vh;height:92dvh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 30px rgba(0,0,0,.2);}',
+  '@media (min-width:900px){ .rs-bg{align-items:center;} .rs{height:86vh;border-radius:18px;} }',
+  '.rs-head{display:flex;justify-content:space-between;align-items:flex-start;padding:16px 18px 10px;border-bottom:1px solid var(--line-soft);}',
+  '.rs-t{font-size:17px;font-weight:700;color:var(--ink);}',
+  '.rs-s{font-size:12.5px;color:#00796b;}',
+  '.rs-x{border:none;background:none;font-size:26px;line-height:1;color:var(--ink-soft);cursor:pointer;}',
+  '.rs-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 18px 16px;}',
+  '.rs-g{margin-top:12px;}',
+  '.rs-gt{font-size:12.5px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;margin:6px 0 4px;}',
+  '.rs-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line-soft);}',
+  '.rs-l{font-size:14px;color:var(--ink-soft);line-height:1.3;}',
+  '.rs-l b{color:var(--ink);font-weight:600;}',
+  '.rs-in{width:118px;flex:none;padding:10px 12px;font-size:17px;text-align:right;border:1.5px solid rgba(0,137,123,.45);border-radius:10px;background:var(--surface);color:var(--ink);}',
+  '.rs-in:focus{outline:none;border-color:#00897b;box-shadow:0 0 0 3px rgba(0,137,123,.15);}',
+  '.rs-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-soft);}',
+  '.rs-foot .btn-primary{padding:12px 22px;font-size:15px;}',
+  '@media (max-width:640px){ .lc-raw{flex-wrap:wrap;} .lc-raw-btn{width:100%;padding:11px;font-size:14px;} }'
+  ].join('\n');
+  document.head.appendChild(st);
+})();

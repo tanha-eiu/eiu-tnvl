@@ -1,0 +1,17 @@
+{
+  "name": "Thí nghiệm Vật lý EIU",
+  "short_name": "TN Vật lý",
+  "description": "Báo cáo, điểm danh và đánh giá kỹ năng thí nghiệm Vật lý — Bộ môn Vật lý, EIU",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f3d6e",
+  "theme_color": "#0f3d6e",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
