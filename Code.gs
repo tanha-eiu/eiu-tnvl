@@ -1,7 +1,7 @@
 /* Số phiên bản của file này. Giao diện đọc số này để biết Apps Script đã được
    dán lại và deploy chưa — nếu còn bản cũ thì báo thẳng trên màn hình thay vì
    âm thầm thiếu dữ liệu. TĂNG SỐ NÀY mỗi lần sửa Code.gs. */
-var GAS_VER = 12;
+var GAS_VER = 14;
 
 /* ===================== KHỞI TẠO (chạy 1 lần) ===================== */
 function initializeSheets(){
@@ -60,6 +60,7 @@ function route(action, p){
     case 'getReport':        return doGetReport(p.groupId, p.course, Number(p.lab));
     case 'saveDraft':        return doSaveDraft(p);
     case 'submitAll':        return doSubmitAll(p);
+    case 'setDone':          return doSetDone(p);
     case 'saveGrade':        return doSaveGrade(p);
     case 'saveAssess':       return doSaveAssess(p);
     case 'importStudents':   return doImportStudents(p);
@@ -452,6 +453,7 @@ function doBootstrap(p){
       scResults: (r.scResults===''||r.scResults===undefined) ? null : Number(r.scResults),
       rawState: r.rawState||'', rawAt: isoOrEmpty(r.rawAt), rawOpenUntil: isoOrEmpty(r.rawOpenUntil),
       rawCount: rawCountOf(r.rawJSON),
+      doneAt: isoOrEmpty(r.doneAt), doneBy: r.doneBy||'',
       returnNote: r.returnNote||'', returnDeadline: isoOrEmpty(r.returnDeadline), returnedAt: isoOrEmpty(r.returnedAt),
       resubmittedAt: isoOrEmpty(r.resubmittedAt),
       prevGrade: (r.prevGrade===''||r.prevGrade==null) ? null : Number(r.prevGrade) };
@@ -533,6 +535,8 @@ function doSaveDraft(p){
   var nowD = nowDate();
   /* Bài đã nộp, đã chấm, đã nộp lại, hoặc bị trả về mà quá hạn: không cho sửa. */
   if (cur && reportLockedServer(cur, nowD)) return { ok:false, error:'locked' };
+  /* v14: bài đã đánh dấu "Hoàn thành" thì SV phải bấm "Sửa" trước; GV vẫn sửa được */
+  if (cur && cur.status==='done' && !isStaffU(callerOf(p))) return { ok:false, error:'done' };
   var status = (cur && cur.status && cur.status!=='empty') ? cur.status : 'draft';
   var now = nowD.toISOString();
   var patch = { status:status, dataJSON:p.dataJSON, lastEditBy:p.editorId, lastEditAt:now };
@@ -825,6 +829,21 @@ function doSaveSchedule(p){
   if (!list || !list.length) return { ok:false, error:'no-sessions' };
   var rot = p.rotation;
   if (typeof rot !== 'string') rot = JSON.stringify(rot || {});
+  /* v13: không cho xoá buổi đã có dữ liệu (điểm danh, báo vắng, học bù, kỹ năng) */
+  var newNos = {}; list.forEach(function(x){ newNos[Number(x.no)] = 1; });
+  var removed = classSessions(p.classId).map(function(x){ return x.no; }).filter(function(n){ return !newNos[n]; });
+  if (removed.length){
+    var used = {}, cid = String(p.classId);
+    var mark = function(rows, cf, nf){ rows.forEach(function(r){ if (String(r[cf])===cid && removed.indexOf(Number(r[nf]))>=0) used[Number(r[nf])]=1; }); };
+    mark(readRows('Attendance', ATT_COLS), 'classId', 'no');
+    mark(readRows('Attendance', ATT_COLS), 'hostClassId', 'hostNo');
+    mark(readRows('Absences', ABS_COLS), 'classId', 'no');
+    mark(readRows('Makeups', MK_COLS), 'classId', 'missedNo');
+    mark(readRows('Makeups', MK_COLS), 'hostClassId', 'hostNo');
+    mark(readRows('Skills', SKILL_COLS), 'classId', 'no');
+    var bad = Object.keys(used);
+    if (bad.length) return { ok:false, error:'has-data', nos:bad.map(Number) };
+  }
 
   /* Thay toàn bộ buổi của lớp này, giữ nguyên buổi của lớp khác. Đọc một lần,
      ghi một lần. Các ô ngày giờ của lớp khác cũng phải ghi lại dạng chữ. */
@@ -1033,7 +1052,7 @@ function doMakeupOptions(p){
     if (String(c.id)===String(mine.id) || String(c.course)!==String(mine.course)) return;
     var t = users.filter(function(u){ return String(u.id)===String(c.teacherId||''); })[0];
     classSessions(c.id).forEach(function(s){
-      if (!s.attend || s.date < today || ['tn','bc','on','tq'].indexOf(s.kind)<0) return;
+      if (!s.attend || s.date < today) return;
       out.push({ classId:c.id, className:c.name, teacherName:t?t.name:'', no:s.no, date:s.date, start:s.start, end:s.end, kind:s.kind });
     });
   });
@@ -1173,20 +1192,16 @@ function tnWindowOf(groupId, lab, nowD){
   if (!cls) return null;
   var rot = parseJSONSafe(cls.rotationJSON, {}) || {};
   var ss = classSessions(cls.id);
-  var hit = null;
-  Object.keys(rot).forEach(function(no){
-    if (hit) return;
-    var m = rot[no] || {};
-    if (Number(m[groupId]) === Number(lab)){
-      var s = ss.filter(function(x){ return x.no===Number(no) && x.kind==='tn'; })[0];
-      if (s) hit = s;
-    }
-  });
-  if (!hit) return null;
+  /* v13: một bài có thể làm ở nhiều buổi TN — nhập được trong giờ của bất kỳ buổi nào */
+  var hits = ss.filter(function(x){ return x.kind==='tn' && Number((rot[String(x.no)]||{})[groupId])===Number(lab); })
+               .sort(function(a,b){ return (a.date+a.start).localeCompare(b.date+b.start); });
+  if (!hits.length) return null;
   var today = tzFmt(nowD,'yyyy-MM-dd'), hm = tzFmt(nowD,'HH:mm');
+  var ins = function(x){ return x.date===today && hm>=x.start && hm<x.end; };
+  var pst = function(x){ return x.date<today || (x.date===today && hm>=x.end); };
+  var hit = hits.filter(ins)[0] || hits.filter(function(x){ return !pst(x); })[0] || hits[hits.length-1];
   return { no:hit.no, date:hit.date, start:hit.start, end:hit.end,
-           inside: hit.date===today && hm>=hit.start && hm<hit.end,
-           past: hit.date<today || (hit.date===today && hm>=hit.end) };
+           inside: hits.some(ins), past: hits.every(pst) };
 }
 function rawEditableServer(cur, win, nowD){
   if (cur && cur.rawState==='confirmed') return false;
@@ -1453,4 +1468,30 @@ function authorizeDrive(){
   var f = contentFolder();
   UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers:{ Authorization:'Bearer '+ScriptApp.getOAuthToken() }, muteHttpExceptions:true });
   Logger.log('Thư mục nội dung bài học: ' + f.getUrl());
+}
+
+
+/* =====================================================================
+   v14 — "HOÀN THÀNH" (trước khi nộp cuối kỳ)
+   SV bấm Hoàn thành: status = 'done' (chưa nộp, chỉ xem). Bấm Sửa: về 'draft'.
+   Nộp cuối kỳ vẫn nộp toàn bộ các bài như cũ.
+   ===================================================================== */
+function doSetDone(p){
+  var caller = callerOf(p);
+  if (!caller) return { ok:false, error:'forbidden' };
+  var staff = isStaffU(caller);
+  if (!staff && String(caller.groupId)!==String(p.groupId)) return { ok:false, error:'forbidden' };
+  if (staff && !staffForGroup(p)) return { ok:false, error:'forbidden' };
+  ensureCols('Reports', REPORT_EXTRA_COLS.concat(['doneAt','doneBy']));
+  var cur = readSheetSkip('Reports', ['dataJSON','contribJSON','rawJSON']).filter(function(r){
+    return String(r.groupId)===String(p.groupId) && r.course===p.course && Number(r.lab)===Number(p.lab); })[0];
+  var nowD = nowDate();
+  if (cur && reportLockedServer(cur, nowD)) return { ok:false, error:'locked' };
+  if (cur && (cur.status==='returned')) return { ok:false, error:'returned' };
+  var on = (p.done===true || String(p.done)==='true');
+  if (on && (!cur || !cur.status || cur.status==='empty')) return { ok:false, error:'empty' };
+  upsertReportRow(p.groupId, p.course, Number(p.lab), on
+    ? { status:'done', doneAt:nowD.toISOString(), doneBy:String(caller.id) }
+    : { status:'draft', doneAt:'', doneBy:'' });
+  return { ok:true, status: on?'done':'draft', at:nowD.toISOString() };
 }

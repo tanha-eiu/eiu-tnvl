@@ -22,19 +22,16 @@ function reportLockedClient(r){
 /* Giờ buổi làm TN của nhóm với bài này (từ lịch + bảng xoay vòng). */
 function tnWindowClient(g, lab){
   var c=classOf(g.classId); if(!c) return null;
-  var rot=c.rotation||{}, ss=sessionsOfClass(c.id), hit=null;
-  Object.keys(rot).forEach(function(no){
-    if(hit) return;
-    if(String((rot[no]||{})[g.id])===String(lab)){
-      var s=ss.find(function(x){ return x.no===Number(no) && x.kind==='tn'; });
-      if(s) hit=s;
-    }
-  });
-  if(!hit) return null;
+  var rot=c.rotation||{}, ss=sessionsOfClass(c.id);
+  /* một bài có thể làm ở nhiều buổi TN (VD 2 buổi liền) — nhập được trong giờ của BẤT KỲ buổi nào */
+  var hits=ss.filter(function(x){ return x.kind==='tn' && String((rot[String(x.no)]||{})[g.id])===String(lab); });
+  if(!hits.length) return null;
   var today=srvToday(), hm=srvHM();
-  return { no:hit.no, date:hit.date, start:hit.start, end:hit.end,
-           inside: hit.date===today && hm>=hit.start && hm<hit.end,
-           past: hit.date<today || (hit.date===today && hm>=hit.end) };
+  var ins=function(x){ return x.date===today && hm>=x.start && hm<x.end; };
+  var pst=function(x){ return x.date<today || (x.date===today && hm>=x.end); };
+  var hit=hits.find(ins) || hits.find(function(x){ return !pst(x); }) || hits[hits.length-1];
+  return { no:hit.no, date:hit.date, start:hit.start, end:hit.end, n:hits.length,
+           inside: hits.some(ins), past: hits.every(pst) };
 }
 
 /* Còn được nhập số liệu thô không, và vì sao. */
@@ -61,6 +58,7 @@ function rawInfo(r, g, lab){
 function reportPhase(r, g){
   if(!r) return 'empty';
   if(isInGrading(r.status)) return r.status;
+  if(r.status==='done') return 'done';
   var lab=r.lab, keys=rawKeysFor(r.course, lab);
   var rawDone=false, ref=null;
   if(keys.length){
@@ -119,7 +117,11 @@ function lcAfterInit(r, g, lab, locked){
 }
 function lcApplyRaw(){
   var c=S.lcCtx; if(!c || !S.rawKeysCur) return;
-  if(S.openRawAfterLoad && c.editable && document.querySelector('#docRoot')){ S.openRawAfterLoad=false; setTimeout(openRawSheet,50); }
+  if(S.openRawAfterLoad && document.querySelector('#docRoot')){
+    S.openRawAfterLoad=false;
+    if(c.editable) setTimeout(openRawSheet,50);
+    else if(S.rawOnly){ svRawOnlyEnd(); goLabs(); showToast('Số liệu thô của bài này đang khoá.','error'); }
+  }
   S.rawKeysCur.forEach(function(k){
     var el=document.querySelector('#docRoot [data-f="'+k+'"]'); if(!el) return;
     el.classList.add('raw-cell');
@@ -192,6 +194,7 @@ function openRawSheet(){
   h+='</div><div class="rs-foot"><span id="rsCount">'+filled+'/'+total+' ô đã có số liệu</span><button class="btn-primary" onclick="closeRawSheet(true)">Xong & lưu</button></div></div></div>';
   var d=document.createElement('div'); d.innerHTML=h; document.body.appendChild(d.firstChild);
   document.body.classList.add('rs-open');
+  var ld=document.getElementById('rawLoading'); if(ld) ld.remove();
   var ins=document.querySelectorAll('#rawSheet .rs-in');
   ins.forEach(function(inp,i){
     inp.addEventListener('input',function(){
@@ -206,6 +209,13 @@ function openRawSheet(){
 function closeRawSheet(save){
   var x=document.getElementById('rawSheet'); if(!x) return;
   x.remove(); document.body.classList.remove('rs-open');
+  if(S.rawOnly){
+    /* mở từ tab Số liệu: luôn lưu rồi quay về tab đó */
+    var back=function(){ svRawOnlyEnd(); goLabs(); };
+    if(typeof dirty!=='undefined' && dirty){ var p=saveDraft(); if(p&&p.then) p.then(function(){ if(!dirty) back(); else svRawOnlyEnd(); }); else back(); }
+    else back();
+    return;
+  }
   if(save && typeof dirty!=='undefined' && dirty) saveDraft();
 }
 
@@ -268,7 +278,7 @@ function renderRawTab(){
   h+='</select>';
   if(tns.length){
     h+='<select onchange="S.rawNo=Number(this.value);renderRawTab()">';
-    tns.forEach(function(s){ h+='<option value="'+s.no+'"'+(s.no===S.rawNo?' selected':'')+'>Buổi '+s.no+' · '+thuShort(sdThu(s.date))+' '+fmtDMY(s.date)+(s.date===today?' (hôm nay)':'')+'</option>'; });
+    tns.forEach(function(s){ h+='<option value="'+s.no+'"'+(s.no===S.rawNo?' selected':'')+'>Buổi '+s.ord+' · '+thuShort(sdThu(s.date))+' '+fmtDMY(s.date)+(s.date===today?' (hôm nay)':'')+'</option>'; });
     h+='</select>';
   }
   h+='<div style="flex:1"></div><button class="btn-ghost btn-sm" onclick="refreshAndRender(function(){goAdmin(\'raw\');})">Tải lại</button>';
@@ -328,12 +338,22 @@ function rawReopenAsk(gid, lab){
   var b='<p style="margin:0 0 10px;">'+esc(g.name)+' · '+esc(labTitle(g.course,lab))+'</p><div class="att-pick">';
   [[15,'15 phút'],[30,'30 phút'],[60,'1 giờ'],[0,'Đến hết ngày hôm nay']].forEach(function(o){
     b+='<button class="btn-ghost" onclick="rawReopen(\''+esc(gid)+'\','+JSON.stringify(lab)+','+o[0]+')">'+o[1]+'</button>'; });
-  b+='</div><p class="tiny muted" style="margin:10px 0 0;">Trong thời gian mở lại, nhóm nhập/sửa được số liệu thô kể cả ngoài giờ buổi học. Hết thời gian thì tự khoá lại.</p>';
+  var d=lcNow(); d.setDate(d.getDate()+2); d.setHours(17,0,0,0);
+  var p2=function(n){return n<10?'0'+n:''+n;}, dv=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T17:00';
+  b+='</div><div class="raw-until"><label>Hoặc mở đến thời điểm cụ thể (VD: buổi sau làm tiếp)</label>'
+    +'<div><input type="datetime-local" id="rawUntil" value="'+dv+'"><button class="btn-primary" onclick="rawReopenAt(\''+esc(gid)+'\','+esc(JSON.stringify(lab))+')">Mở đến lúc này</button></div></div>';
+  b+='<p class="tiny muted" style="margin:10px 0 0;">Trong thời gian mở lại, nhóm nhập/sửa được số liệu thô kể cả ngoài giờ buổi học. Hết thời gian thì tự khoá lại. Mở lại cũng huỷ trạng thái "đã xác nhận".</p>';
   modalOpen('Mở lại số liệu thô', b, null, 460);
 }
-function rawReopen(gid, lab, minutes){
+function rawReopenAt(gid, lab){
+  var v=(document.getElementById('rawUntil')||{}).value, t=v?new Date(v):null;
+  if(!t || isNaN(t.getTime()) || t<=lcNow()){ alert('Chọn thời điểm sau hiện tại.'); return; }
+  rawReopen(gid, lab, -1, t);
+}
+function rawReopen(gid, lab, minutes, at){
   var g=groupOf(gid), now=lcNow(), until;
-  if(minutes>0) until=new Date(now.getTime()+minutes*60000);
+  if(at) until=at;
+  else if(minutes>0) until=new Date(now.getTime()+minutes*60000);
   else { until=new Date(now); until.setHours(23,59,0,0); }
   gasPost('rawReopen',{groupId:gid, course:g.course, lab:lab, until:until.toISOString()}).then(function(res){
     if(!res||!res.ok){ alert('Không mở lại được.'); return; }
@@ -388,6 +408,10 @@ function rawView(gid, lab){
   '.lc-v{display:inline-block;min-width:36px;padding:2px 4px;}',
   '.lc-v.raw{box-shadow:inset 0 0 0 2px rgba(0,137,123,.55);border-radius:4px;font-weight:600;}',
   '.lc-raw-msg{flex:1;}',
+  '.raw-until{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft);}',
+  '.raw-until label{display:block;font-size:13px;color:var(--ink-soft);margin-bottom:6px;}',
+  '.raw-until>div{display:flex;gap:8px;flex-wrap:wrap;}',
+  '.raw-until input{flex:1;min-width:190px;}',
   '.lcc-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;margin:0 0 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface);font-size:13.5px;color:var(--ink-soft);}',
   '.lc-raw-btn{flex:none;}',
   'body.rs-open{overflow:hidden;}',

@@ -214,6 +214,7 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .sv-tile em{font-style:normal;font-size:12px;color:var(--ink-soft);}
 .status{display:inline-block;padding:3px 11px;font-size:11px;font-weight:600;letter-spacing:.01em;border-radius:999px;border:1px solid;white-space:nowrap;}
 .status.draft{background:var(--gold-soft);color:var(--gold);border-color:var(--gold-line);}
+.status.done{background:rgba(0,137,123,.12);color:#00796b;border-color:rgba(0,137,123,.35);}
 .status.empty{background:var(--surface);color:var(--ink-soft);border-color:var(--line);}
 .status.submitted{background:var(--green-soft);color:var(--green);border-color:var(--green-line);}
 .status.graded{background:var(--accent-soft);color:var(--accent-text);border-color:var(--accent-line);}
@@ -231,6 +232,12 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .actionbar .spacer{flex:1;}
 
 @media (max-width:640px){ .admin-tabs.sv-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:0;overflow:visible;margin-left:0;margin-right:0;padding:0;} .sv-tabs .admin-tab{padding:11px 2px;font-size:12.5px;text-align:center;border-radius:8px 8px 0 0;} }
+.cl-slot{display:grid;grid-template-columns:56px 1fr 1fr 14px 1fr;gap:8px;align-items:center;margin-bottom:8px;}
+.cl-slot select,.cl-slot input{width:100%;min-width:0;}
+.cl-sn{font-size:13px;font-weight:600;color:var(--ink-soft);}
+.cl-dash{text-align:center;color:var(--ink-soft);}
+.cl-shead{margin-bottom:4px;font-size:12px;color:var(--ink-soft);}
+@media (max-width:480px){ .cl-slot{grid-template-columns:1fr 1fr 10px 1fr;} .cl-slot .cl-sn{grid-column:1/-1;} .cl-shead{display:none;} }
 .sg-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;}
 .sg-tab{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;padding:12px 10px;border:1px solid var(--line-soft);border-radius:12px;background:var(--surface);color:var(--ink-soft);font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s;}
 .sg-tab svg{width:20px;height:20px;flex:none;}
@@ -795,11 +802,11 @@ function ensureReport(g,c,l){var r=reportOf(g,c,l);if(!r){r={groupId:g,course:c,
 /* Apps Script phải từ bản 3 trở lên mới có cột MSSV và các tính năng kèm theo.
    Dán Code.gs mới nhưng quên bấm Deploy là lỗi hay gặp nhất, mà triệu chứng
    lại rất mờ (cột MSSV hiện mã tài khoản), nên báo thẳng ra màn hình. */
-var GAS_VER_NEEDED = 12;  /* v12: nội dung bài học (PDF trên Drive) */
+var GAS_VER_NEEDED = 14;  /* v14: trạng thái Hoàn thành (trước khi nộp), GV sửa bài nhóm */
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.16-9';
+var APP_VER = '2026.12.17-6';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -820,7 +827,7 @@ function mssvOf(u){
   return '<span class="muted" title="Chưa có MSSV trong dữ liệu — đang hiện mã tài khoản">'+u.id+'</span>';
 }
 function userById(id){ for(var i=0;i<DB.users.length;i++) if(String(DB.users[i].id)===String(id)) return DB.users[i]; return null; }
-function statusLabel(s){return {empty:'Chưa làm',draft:'Bản nháp',rawdone:'Đã lấy số liệu',submitted:'Đã nộp',graded:'Đã chấm',
+function statusLabel(s){return {empty:'Chưa làm',draft:'Đang viết',done:'Đã hoàn thành',rawdone:'Đã lấy số liệu',submitted:'Đã nộp',graded:'Đã chấm',
   returned:'Yêu cầu chỉnh sửa',resubmitted:'Nộp lại sau chỉnh sửa'}[s]||s;}
 /* Đã vào vòng chấm (nộp rồi, có thể đang bị trả về/đã nộp lại) và đang chờ GV chấm. */
 function isInGrading(s){ return s==='submitted'||s==='graded'||s==='returned'||s==='resubmitted'; }
@@ -927,6 +934,8 @@ function classPublishedAt(cls){
   var d=new Date(cls.published);
   return isNaN(d.getTime())?null:d;
 }
+/* Nhóm đang làm việc: SV = nhóm của mình; GV mở bài của nhóm khác (Tiến độ) = S.asGroup */
+function myGroupId(){ return S.asGroup || (S.user&&S.user.groupId); }
 function myClass(){
   var g=groupOf(S.user&&S.user.groupId); return g?classOf(g.classId):null;
 }
@@ -1105,7 +1114,7 @@ function checkMembers(report){
 }
 
 /* =================== KẾT NỐI BACKEND (Google Apps Script) =================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbyNofrXp8OM9ylyJFzkgy-Zjb9lRxYCgtDPxN6gJXIauuShZajLFFdOh-k7PD2-Hw0y/exec';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbxR6yT3oaiRELR_qsgT2Nc5Alm2e02Pcfu5m0Jl-NN3dNexAwKkJny8O0dKHqS1xb2Q/exec';
 
 function gasGet(action, params){
   params = Object.assign({}, params||{});
@@ -1208,7 +1217,7 @@ function loadBootstrap(){
         scSkills: r.scSkills==null?null:r.scSkills,
         scResults: r.scResults==null?null:r.scResults,
         /* vòng đời bài (Code.gs v10) */
-        rawState:r.rawState||'', rawAt:r.rawAt||'', rawOpenUntil:r.rawOpenUntil||'', rawCount:r.rawCount||0,
+        rawState:r.rawState||'', rawAt:r.rawAt||'', rawOpenUntil:r.rawOpenUntil||'', rawCount:r.rawCount||0, doneAt:r.doneAt||'', doneBy:r.doneBy||'',
         returnNote:r.returnNote||'', returnDeadline:r.returnDeadline||'', returnedAt:r.returnedAt||'',
         resubmittedAt:r.resubmittedAt||'', prevGrade:r.prevGrade==null?null:r.prevGrade };
     });
@@ -1250,7 +1259,9 @@ function reloadView(silent){
   var done=function(){ if(btn) btn.classList.remove('spin'); if(!silent) showToast('Đã cập nhật dữ liệu mới nhất.','success'); };
   return loadBootstrap().then(function(){
     if(isStaff()){
-      if(ctx) openGradeView(ctx.gid,ctx.course,ctx.lab); else goAdmin(tab||'submissions');
+      if(ctx) openGradeView(ctx.gid,ctx.course,ctx.lab);
+      else if(S.asGroup && lab!=null) staffOpenReport(S.asGroup,lab);
+      else goAdmin(tab||'submissions');
     }else{
       if(lab!=null) goReport(lab); else goLabs();
     }
@@ -1347,28 +1358,19 @@ function renderLabsList(g){
     +'<p class="hsub">'+courseName(code)+' ('+code+')</p>'
     +'<div class="hmeta">'
     +'<span class="hchip">'+ic('users')+g.name+'</span>'
-    +(g.session?'<span class="hchip">'+ic('clock')+g.session+'</span>':'')
+    +(groupTimeText(g)?'<span class="hchip">'+ic('clock')+esc(groupTimeText(g))+'</span>':'')
     +'<span class="hchip">'+ic(allSub?'lock':'edit')+(allSub?'Đã nộp cuối kỳ':'Đang thực hiện')+'</span>'
     +'</div></div>';
   h+='<p class="page-sub">Thành viên nhóm: '+ms.map(function(m){return m.name;}).join(', ')+'</p>';
-  /* Năm tab: Chuyên cần · Tiến độ · Bài học · Báo cáo · Tổng quan */
+  /* Sáu tab (modules/student.js): Tổng quan · Lịch học · Số liệu · Báo cáo · Bài học · Điểm danh */
   var tab=S.svTab||(S.svTab=defaultSvTab(g));
-  h+='<div class="admin-tabs sv-tabs">';
-  [['att','Chuyên cần'],['prog','Tiến độ'],['learn','Bài học'],['rep','Báo cáo'],['sum','Tổng quan']].forEach(function(t){
-    h+='<button class="admin-tab'+(tab===t[0]?' active':'')+'" onclick="svTab(\''+t[0]+'\')">'+t[1]+'</button>';
-  });
-  h+='</div>';
-  if(tab==='att'){
-    h+=(typeof studentAttendTab==='function')?studentAttendTab(g):'';
-    setView(h); return;
+  if(typeof svTabBar==='function'){
+    h+=svTabBar(tab);
+    var body={sum:svDashboard, prog:svTimeline, raw:svRawTab, rep:svReportsTab,
+              learn:(typeof studentContentTab==='function'?studentContentTab:null),
+              att:(typeof studentAttendTab==='function'?studentAttendTab:null)}[tab];
+    if(body){ h+=body(g); setView(h); return; }
   }
-  if(tab==='prog'){
-    var route=(typeof studentRouteCard==='function')?studentRouteCard(g):'';
-    h+=route||'<div class="alert info">Lớp chưa có lịch học. Lộ trình các buổi sẽ hiện ở đây khi giảng viên xếp lịch.</div>';
-    setView(h); return;
-  }
-  if(tab==='sum'){ h+=studentSummaryTab(g); setView(h); return; }
-  if(tab==='learn'){ h+=(typeof studentContentTab==='function')?studentContentTab(g):''; setView(h); return; }
   h+=deadlineBanner(g);
 
   if(allSub){
@@ -1449,8 +1451,8 @@ function svTab(t){ if(!confirmLeaveDirty()) return; S.svTab=t; var g=groupOf(S.u
 /* Mặc định: đang có buổi mở điểm danh mà chưa điểm danh → Chuyên cần; lớp có lịch → Tiến độ; không thì Báo cáo. */
 function defaultSvTab(g){
   if(typeof openCheckinFor==='function'){ var op=openCheckinFor(S.user); if(op && !op.done) return 'att'; }
-  if(typeof sessionsOfClass==='function' && sessionsOfClass(g.classId).length) return 'prog';
-  return 'rep';
+  if(typeof svRawOpenNow==='function' && svRawOpenNow()!==null) return 'raw';
+  return 'sum';
 }
 function studentSummaryTab(g){
   var labs=labsForCourse(g.course), u=S.user;
@@ -1568,6 +1570,8 @@ function confirmSubmitAll(){
   h+='<div class="modal-head"><h3>Xác nhận nộp báo cáo cuối kỳ</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
   h+='<p style="margin-top:0;font-size:13px;line-height:1.7;">Cả 5 bài của <b>'+g.name+'</b> sẽ được nộp cùng lúc và <b>khóa lại</b>. Thời gian nộp ghi theo giờ máy chủ.</p>';
   if(notDone.length>0) h+='<div class="alert warn"><b>Còn '+notDone.length+' bài chưa làm:</b> '+notDone.map(function(l){return 'Bài '+l.no;}).join(', ')+'.</div>';
+  var notFin=labs.filter(function(l){var r=reportOf(g.id,g.course,l.no);return r&&r.status==='draft';});
+  if(notFin.length>0) h+='<div class="alert warn"><b>'+notFin.length+' bài chưa bấm Hoàn thành:</b> '+notFin.map(function(l){return 'Bài '+l.no;}).join(', ')+' — vẫn được nộp theo bản hiện tại.</div>';
   if(noName.length>0){
     h+='<div class="alert bad"><b>Thiếu tên thành viên — sẽ không được tính điểm:</b><br>';
     noName.forEach(function(x){h+='Bài '+x.lab+': '+x.miss.join(', ')+'<br>';});
@@ -1622,22 +1626,31 @@ function closeModal(){document.getElementById('modalHost').innerHTML='';}
 function goReport(labNo){
   if(!confirmLeaveDirty()) return;
   closeReportChannel();
-  var g=groupOf(S.user.groupId);S.lab=labNo;
+  var g=groupOf(myGroupId());S.lab=labNo;
   var mod=getLabModule(g.course,labNo);
   if(!mod){ setView('<div class="alert warn">Bài này chưa có mẫu báo cáo (module) được cấu hình.</div>'); return; }
   var r=ensureReport(g.id,g.course,labNo);
   var locked=(typeof reportLockedClient==='function')?reportLockedClient(r):(r.status==='submitted'||r.status==='graded');
+  var staffMode=!!S.asGroup, doneLock=(r.status==='done' && !staffMode && !locked);
+  if(doneLock) locked=true;    /* đã bấm Hoàn thành: chỉ xem cho tới khi bấm Sửa */
 
-  var h='<div class="crumbs"><a onclick="goLabs()">Danh sách bài</a> › Bài '+labNo+'</div>';
+  var h=staffMode
+    ? '<div class="crumbs"><a onclick="staffBack()">Tiến độ</a> › '+esc(g.name)+' › Bài '+labNo+'</div>'
+     +'<div class="alert info">Bạn đang mở báo cáo của <b>'+esc(g.name)+'</b> với quyền giảng viên. Sửa ở đây được lưu thẳng vào bài của nhóm và hiện ngay cho các em đang mở.</div>'
+    : '<div class="crumbs"><a onclick="goLabs()">Danh sách bài</a> › Bài '+labNo+'</div>';
   h+='<div class="actionbar"><div>';
   h+='<div style="font-size:16px;font-weight:600;">Bài '+labNo+' — '+mod.title+'</div>';
   h+='<div class="tiny muted" style="margin-top:3px;">'+g.name+' · Sửa lần cuối: '+fmtDT(r.lastEditAt)+(r.lastEditBy?' bởi '+userName(r.lastEditBy):'')+'</div>';
   h+='</div><div class="spacer"></div>';
-  if(locked){h+='<span class="status '+r.status+'">'+(r.status==='resubmitted'?'Đã nộp lại lúc '+fmtDT(r.resubmittedAt):r.status==='returned'?'Quá hạn nộp lại':'Đã nộp lúc '+fmtDT(r.submittedAt))+'</span> <button class="btn-ghost btn-sm" onclick="exportReportPdf(\''+g.id+'\',\''+g.course+'\','+labNo+')">Tải PDF</button>';}
-  else{h+='<span id="saveState" class="tiny muted">Đang tải nội dung…</span><button class="btn-primary" onclick="saveDraft()">'+ic('save')+'Lưu tạm</button>';}
+  if(doneLock){h+='<span class="status done">Đã hoàn thành'+(r.doneAt?' lúc '+fmtDT(r.doneAt):'')+'</span> <button class="btn-primary" onclick="svUndone()">'+ic('edit')+'Sửa</button>';}
+  else if(locked){h+='<span class="status '+r.status+'">'+(r.status==='resubmitted'?'Đã nộp lại lúc '+fmtDT(r.resubmittedAt):r.status==='returned'?'Quá hạn nộp lại':'Đã nộp lúc '+fmtDT(r.submittedAt))+'</span> <button class="btn-ghost btn-sm" onclick="exportReportPdf(\''+g.id+'\',\''+g.course+'\','+labNo+')">Tải PDF</button>';}
+  else{h+='<span id="saveState" class="tiny muted">Đang tải nội dung…</span><button class="btn-ghost" onclick="saveDraft()">'+ic('save')+'Lưu tạm</button>'
+        +(staffMode?'':(r.status!=='returned'?'<button class="btn-primary sv-done-btn" onclick="svMarkDone()">'+ic('check')+'Hoàn thành</button>':''));}
   h+='</div>';
 
-  if(locked){
+  if(doneLock){
+    h+='<div class="alert ok"><b>Bài đã hoàn thành</b> (chưa nộp). Báo cáo đang ở chế độ chỉ xem. Muốn chỉnh sửa, bấm <b>Sửa</b>; bài sẽ trở lại trạng thái đang viết. Nộp cuối kỳ ở tab <b>Báo cáo</b>.</div>';
+  }else if(locked){
     if(r.status==='graded'&&r.grade!=null){
       /* Đã chấm xong → trả bài: hiện điểm, nhận xét GV lấy từ chính ô info-gvnote
          của báo cáo (GV nhập khi chấm), hiện dạng chỉ đọc cho sinh viên. */
@@ -2132,7 +2145,7 @@ var dirty=false;
 var AUTOSAVE_MS=150000, autosaveTimer=null, localBackupTimer=null;
 
 function draftKey(){
-  var g=S.user&&groupOf(S.user.groupId);
+  var g=S.user&&groupOf(myGroupId());
   if(!g||!S.lab) return null;
   return 'eiu-draft-'+g.id+'-'+g.course+'-'+S.lab;
 }
@@ -2237,7 +2250,7 @@ function loadDocData(d){
 function saveDraft(opts){
   opts=opts||{};
   var auto=!!opts.auto;          /* tự động lưu: không toast, không khoá nút */
-  var g=groupOf(S.user.groupId),r=ensureReport(g.id,g.course,S.lab);
+  var g=groupOf(myGroupId()),r=ensureReport(g.id,g.course,S.lab);
   var data=collectDocData();
   var e=document.getElementById('saveState');
   var btn=auto?null:document.querySelector('.actionbar .btn-primary');
@@ -2247,9 +2260,16 @@ function saveDraft(opts){
 
   var sp={groupId:g.id, course:g.course, lab:S.lab, dataJSON:JSON.stringify(data), editorId:S.user.id};
   if(S.rawKeysCur && S.rawKeysCur.length) sp.rawKeys=JSON.stringify(S.rawKeysCur);
-  gasPost('saveDraft',sp)
+  return gasPost('saveDraft',sp)
     .then(function(res){
       if(btn) btn.disabled=false;
+      if(res&&res.error==='done'){
+        dirty=false; stopAutosave();
+        if(e){e.textContent='Bài đã được bạn cùng nhóm đánh dấu Hoàn thành — chưa lưu';e.style.color='#c62828';}
+        if(tId) updateToast(tId,'Bài đã được đánh dấu Hoàn thành. Bấm Sửa để chỉnh tiếp.','error');
+        refreshAndRender(function(){ goReport(S.lab); });
+        return;
+      }
       if(res&&res.error==='locked'){
         dirty=false; stopAutosave();
         if(e){e.textContent='Bài đã khoá — không lưu được nữa';e.style.color='#c62828';}
@@ -2651,6 +2671,7 @@ function goAdminGroup(id){
 }
 function goAdmin(tab){
   if(tab)S.adminTab=tab;showFab(false);S.gradeCtx=null;
+  if(S.asGroup){ S.asGroup=null; S.lab=null; if(typeof closeReportChannel==='function') closeReportChannel(); if(typeof stopAutosave==='function') stopAutosave(); }
   if(S.adminTab!=='progress') closeProgressChannel();  /* rời tab Tiến độ thì ngắt kênh realtime */
   var pending=DB.reports.filter(function(r){return isPending(r.status);}).length;
   var nGroups=DB.groups.length;
@@ -2822,7 +2843,7 @@ function subLevelLabs(){
   var labs=labsForCourse(g.course);
   var h='';
   h+='<div class="panel"><div class="panel-head"><h3>'+g.name+' — '+g.course+'</h3>';
-  h+='<span class="note">'+(g.session||'')+' · Thành viên: '+(ms.length?ms.map(function(m){return m.name;}).join(', '):'chưa có')+'</span></div>';
+  h+='<span class="note">'+esc(groupTimeText(g))+' · Thành viên: '+(ms.length?ms.map(function(m){return m.name;}).join(', '):'chưa có')+'</span></div>';
   h+='<div class="panel-body flush"><table class="list"><thead><tr>'
    +'<th style="width:60px;">Bài</th><th>Tên bài thí nghiệm</th><th style="width:130px;">Tình trạng</th><th style="width:110px;">Tên trong BC</th>'
    +'<th style="width:150px;">Sửa lần cuối</th><th style="width:150px;">Thời gian nộp</th><th style="width:90px;">Điểm</th>'
@@ -2914,7 +2935,7 @@ function switchProgClass(cid){ S.progClass=cid||null; renderProgressBody(); }
 
 function renderProgress(){
   openProgressChannel();
-  var h='<div class="alert info">Theo dõi các nhóm đang làm nhưng chưa nộp. Số liệu cập nhật theo thời gian thực.</div>';
+  var h='<div class="alert info">Hành trình từng bài của mỗi nhóm: <b>Thí nghiệm → Số liệu → Hoàn thành</b>. Cập nhật theo thời gian thực; bấm vào một bài để mở báo cáo của nhóm.</div>';
   h+='<div class="admin-tabs" style="margin-bottom:12px;">';
   h+='<button class="admin-tab'+(!S.progCourse?' active':'')+'" onclick="switchProgCourse(null)">Tất cả</button>';
   DB.courses.forEach(function(c){
@@ -2946,68 +2967,7 @@ function renderProgressBody(){
   }).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
 
   if(gs.length===0){ box.innerHTML='<div class="alert warn">Không có nhóm nào khớp bộ lọc.</div>'; return; }
-
-  /* Chỉ hiện nhóm CHƯA nộp xong — nhóm đã nộp đủ thì xem ở tab Quản lý bài nộp */
-  var rows=[], doneGroups=0;
-  gs.forEach(function(g){
-    var labs=labsForCourse(g.course);
-    var allDone=labs.every(function(l){
-      var r=reportOf(g.id,g.course,l.no);
-      return r&&isInGrading(r.status);
-    });
-    if(allDone){ doneGroups++; return; }
-    rows.push({g:g,labs:labs});
-  });
-
-  var h='';
-  if(doneGroups) h+='<p class="hint">'+doneGroups+' nhóm đã nộp đủ, xem tại tab <b>Quản lý bài nộp</b>.</p>';
-  if(rows.length===0){ box.innerHTML=h+'<div class="alert ok">Tất cả nhóm khớp bộ lọc đều đã nộp đủ bài.</div>'; return; }
-
-  h+='<div class="panel"><div class="panel-body flush"><div class="tscroll"><table class="list" style="min-width:860px;"><thead><tr>';
-  h+='<th style="width:150px;">Nhóm</th><th style="width:130px;">Lớp</th>';
-  var maxLab=5;
-  /* Tiêu đề cột: khi đã lọc theo môn thì dùng ĐÚNG số hiệu bài của môn đó
-     (PHYS102/103 đánh số 6–13, không phải 1–5); khi xem "Tất cả" các môn lẫn
-     nhau nên chỉ ghi được theo thứ tự bài trong môn. */
-  var headLabs = S.progCourse ? labsForCourse(S.progCourse).slice(0,maxLab).map(function(l){return 'Bài '+l.no;}) : null;
-  for(var i=0;i<maxLab;i++) h+='<th style="width:92px;">'+(headLabs&&headLabs[i]?headLabs[i]:'Bài thứ '+(i+1))+'</th>';
-  h+='<th style="width:180px;">Đang mở</th><th style="width:150px;">Sửa gần nhất</th>';
-  h+='</tr></thead><tbody>';
-
-  rows.forEach(function(row){
-    var g=row.g, cls=classOf(g.classId);
-    var online=[], lastAt=null;
-    h+='<tr><td><b>'+g.name+'</b><br><span class="tiny muted">'+membersOf(g.id).length+' thành viên</span></td>';
-    h+='<td class="tiny muted">'+(cls?cls.name:'—')+'</td>';
-    row.labs.slice(0,maxLab).forEach(function(l){
-      var r=ensureReport(g.id,g.course,l.no);
-      var tot=labFieldTotal(g.course,l.no);
-      var fil=progFilled(g.id,g.course,l.no);
-      var on=progOnline(g.id,g.course,l.no);
-      on.forEach(function(n){ if(online.indexOf(n)<0) online.push(n); });
-      if(r.lastEditAt && (!lastAt||new Date(r.lastEditAt)>new Date(lastAt))) lastAt=r.lastEditAt;
-      var pct = tot>0 ? Math.min(100,Math.round(fil*100/tot)) : 0;
-      var cell;
-      if(isInGrading(r.status)){
-        cell='<span class="status '+r.status+'">'+statusLabel(r.status)+'</span>';
-      }else{
-        var col = pct>=80?'var(--green)' : pct>=30?'var(--gold)' : pct>0?'var(--accent)' : 'var(--line)';
-        cell='<div style="font-size:12px;font-weight:600;margin-bottom:3px;color:'+(pct>0?'var(--ink)':'var(--ink-soft)')+';">'+pct+'%</div>'
-            +'<div style="height:6px;border-radius:3px;background:var(--surface-hover);overflow:hidden;">'
-            +'<div style="height:100%;width:'+pct+'%;background:'+col+';"></div></div>';
-        if(on.length) cell+='<div class="tiny" style="color:var(--green);margin-top:3px;white-space:nowrap;">● đang mở</div>';
-      }
-      h+='<td style="vertical-align:middle;">'+cell+'</td>';
-    });
-    h+='<td class="tiny">'+(online.length
-        ? online.map(function(n){return '<span class="rt-chip">'+n+'</span>';}).join(' ')
-        : '<span class="muted">không ai</span>')+'</td>';
-    h+='<td class="tiny muted">'+fmtDT(lastAt)+'</td></tr>';
-  });
-  h+='</tbody></table></div></div></div>';
-  h+='<p class="hint">Tỉ lệ phần trăm là số ô đã điền trên tổng số ô của mẫu báo cáo, không phản ánh tính đúng sai.'
-   +(S.progCourse?'':' Khi xem "Tất cả", các cột là bài thứ 1–5 của từng môn (PHYS102/103 đánh số bài từ 6 trở đi) — chọn 1 môn để thấy đúng số hiệu bài.')+'</p>';
-  box.innerHTML=h;
+  box.innerHTML=progJourneyBody(gs);
 }
 
 function showSubDetail(gid,course,lab){
@@ -3017,7 +2977,7 @@ function showSubDetail(gid,course,lab){
     var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">';
     h+='<div class="modal-head"><h3>'+course+' — Bài '+lab+' — '+g.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
     h+='<div class="kv"><span class="k">Tình trạng</span><span><span class="status '+r.status+'">'+statusLabel(r.status)+'</span></span></div>';
-    h+='<div class="kv"><span class="k">Ca học</span><span>'+g.session+'</span></div>';
+    h+='<div class="kv"><span class="k">Ca học</span><span>'+esc(groupTimeText(g))+'</span></div>';
     h+='<div class="kv"><span class="k">Sửa lần cuối</span><span>'+fmtDT(r.lastEditAt)+(r.lastEditBy?' — '+userName(r.lastEditBy):'')+'</span></div>';
     h+='<div class="kv"><span class="k">Thời gian nộp (giờ máy chủ)</span><span>'+fmtDT(r.submittedAt)+'</span></div>';
     h+='<div class="kv"><span class="k">Điểm</span><span>'+(r.grade!=null?'<b>'+String(r.grade).replace('.',',')+'</b>/100 '+bandChip(r.grade):'Chưa chấm')+'</span></div>';
@@ -4376,10 +4336,11 @@ var THU_LIST=[2,3,4,5,6,7,8];
 function thuName(t){ t=Number(t); return t===8?'Chủ nhật':('Thứ '+t); }
 function thuShort(t){ t=Number(t); return t===8?'CN':('T'+t); }
 function slotText(day,a,b){ return day?(thuName(day)+(a?', '+a+(b?'–'+b:''):'')):''; }
+function groupTimeText(g){ var c=g&&classOf(g.classId); if(c&&hasSlots(c)) return thuShort(c.labDay)+' '+c.labStart+(c.labEnd?'–'+c.labEnd:'')+' · '+thuShort(c.repDay)+' '+c.repStart+(c.repEnd?'–'+c.repEnd:''); return (g&&g.session&&g.session!=='—')?g.session:''; }
 function hasSlots(c){ return !!(c && c.labDay && c.repDay && c.labStart && c.repStart); }
 function scheduleText(c){
   if(!c) return '';
-  if(hasSlots(c)) return 'Làm TN: '+slotText(c.labDay,c.labStart,c.labEnd)+' · Làm báo cáo: '+slotText(c.repDay,c.repStart,c.repEnd);
+  if(hasSlots(c)) return slotText(c.labDay,c.labStart,c.labEnd)+' · '+slotText(c.repDay,c.repStart,c.repEnd);
   return (c.schedule&&c.schedule!=='—') ? c.schedule : 'chưa xếp lịch';
 }
 function classFormFields(c){
@@ -4393,17 +4354,22 @@ function classFormFields(c){
     });
     h+='</select></div>';
   }
+  /* Thời gian học: 2 buổi mỗi tuần, không phân buổi nào làm TN/báo cáo
+     (loại từng buổi do lịch học quyết định). Dữ liệu vẫn lưu ở labDay/repDay. */
   var slot=function(lbl,pre,day,a,b){
-    var x='<div class="field"><label>'+lbl+'</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">';
-    x+='<select id="'+pre+'Day" style="width:120px;"><option value="">— chọn thứ —</option>';
+    var x='<div class="cl-slot"><span class="cl-sn">'+lbl+'</span>';
+    x+='<select id="'+pre+'Day"><option value="">— chọn thứ —</option>';
     THU_LIST.forEach(function(t){ x+='<option value="'+t+'"'+(Number(day)===t?' selected':'')+'>'+thuName(t)+'</option>'; });
     x+='</select>';
-    x+='<input id="'+pre+'Start" type="time" value="'+esc(a||'')+'" style="width:116px;"> – ';
-    x+='<input id="'+pre+'End" type="time" value="'+esc(b||'')+'" style="width:116px;">';
-    return x+'</div></div>';
+    x+='<input id="'+pre+'Start" type="time" value="'+esc(a||'')+'" title="Giờ vào lớp"><span class="cl-dash">–</span>';
+    x+='<input id="'+pre+'End" type="time" value="'+esc(b||'')+'" title="Giờ tan lớp">';
+    return x+'</div>';
   };
-  h+=slot('Buổi làm thí nghiệm (hằng tuần)','clLab',c.labDay,c.labStart,c.labEnd);
-  h+=slot('Buổi làm báo cáo (hằng tuần)','clRep',c.repDay,c.repStart,c.repEnd);
+  h+='<div class="field"><label>Thời gian học (hằng tuần)</label>'
+    +'<div class="cl-slot cl-shead"><span class="cl-sn"></span><span>Thứ</span><span>Giờ vào lớp</span><span class="cl-dash"></span><span>Giờ tan lớp</span></div>';
+  h+=slot('Buổi 1','clLab',c.labDay,c.labStart,c.labEnd);
+  h+=slot('Buổi 2','clRep',c.repDay,c.repStart,c.repEnd);
+  h+='</div>';
   return h;
 }
 function readClassForm(){
@@ -4411,7 +4377,10 @@ function readClassForm(){
   var o={ labDay:v('clLabDay'), labStart:v('clLabStart'), labEnd:v('clLabEnd'),
           repDay:v('clRepDay'), repStart:v('clRepStart'), repEnd:v('clRepEnd') };
   if(document.getElementById('clTeacher')) o.teacherId=v('clTeacher');
-  o.schedule = hasSlots(o) ? (thuShort(o.labDay)+' '+o.labStart+' TN · '+thuShort(o.repDay)+' '+o.repStart+' BC') : '—';
+  if(o.labDay && o.repDay && Number(o.labDay)>Number(o.repDay)){   /* xếp 2 buổi theo thứ trong tuần */
+    var t=[o.labDay,o.labStart,o.labEnd]; o.labDay=o.repDay; o.labStart=o.repStart; o.labEnd=o.repEnd; o.repDay=t[0]; o.repStart=t[1]; o.repEnd=t[2];
+  }
+  o.schedule = hasSlots(o) ? (thuShort(o.labDay)+' '+o.labStart+' · '+thuShort(o.repDay)+' '+o.repStart) : '—';
   return o;
 }
 
@@ -4455,7 +4424,7 @@ function openEditClass(cid){
   h+=classFormFields(c);
   h+='<div class="field"><label>Hạn nộp báo cáo cuối kỳ <span class="muted">(để trống = không giới hạn)</span></label>'
    +'<input id="clDeadline" type="datetime-local" value="'+isoToLocalInput(c.deadline)+'"></div>';
-  h+='<p class="tiny muted" style="margin:6px 0 0;">Đổi môn áp dụng cho toàn bộ nhóm trong lớp. Đổi khung giờ không tự sửa lịch đã tạo: vào tab <b>Lịch học</b> để tạo lại. Quá hạn nộp, nút "Nộp báo cáo cuối kỳ" của sinh viên lớp này sẽ tự khoá.</p>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">Đổi môn áp dụng cho toàn bộ nhóm trong lớp. Đổi thời gian học không tự sửa lịch đã tạo: vào <b>Lịch học</b> để tạo lịch tự động lại hoặc sửa từng buổi. Quá hạn nộp, nút "Nộp báo cáo cuối kỳ" của sinh viên lớp này sẽ tự khoá.</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="saveEditClass(\''+cid+'\')">Lưu</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -5054,6 +5023,7 @@ function renderTemplates(){
 <script src="modules/lifecycle.js"></script>
 <script src="modules/skills.js"></script>
 <script src="modules/content.js"></script>
+<script src="modules/student.js"></script>
 <script>
 /* ===== Cài web lên màn hình chính (PWA) =====
    Android/Chrome: bắt sự kiện beforeinstallprompt, hiện nút "Cài app".

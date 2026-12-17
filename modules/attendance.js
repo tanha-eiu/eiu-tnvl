@@ -137,7 +137,7 @@ function attDetail(uid,cid){
   attSessions(cid).forEach(function(s){
     var lab=g?labForSession(all,rot,g.id,s.no):null;
     var i=attSessionInfo(uid,cid,s);
-    rows.push({no:s.no, date:s.date, content:kindLabel(s.kind)+(lab!==null?' · '+labTitle(c.course,lab):''),
+    rows.push({no:s.ord||s.no, date:s.date, content:(s.kind==='khac'&&s.note?s.note:kindLabel(s.kind))+(lab!==null?' · '+labTitle(c.course,lab):''),
                status:i.status, cls:i.cls, note:i.note, time:i.time, late:i.late});
   });
   return rows;
@@ -172,13 +172,13 @@ function studentAttendTab(g){
   var nextS=attSessions(c.id).find(function(s){ return s.date>today || (s.date===today && nowHM<s.end); });
   h+='<div class="att-card ci"><div class="att-head"><div><div class="att-title">'+ATT_IC.pin+'Điểm danh buổi học</div>';
   if(op && op.type==='normal' && !op.done){
-    h+='<div class="att-desc">Buổi '+op.no+' đang mở đến '+esc(op.session.end)+'. Bấm nút — hệ thống sẽ kiểm tra vị trí của bạn.</div></div>';
+    h+='<div class="att-desc">Buổi '+(op.type==='normal'?op.session.ord:sessOrd(S.user.classId,op.no))+' đang mở đến '+esc(op.session.end)+'. Bấm nút — hệ thống sẽ kiểm tra vị trí của bạn.</div></div>';
     h+='<button class="att-pill" id="attBtn" onclick="doCheckIn()">'+ATT_IC.aim+'<span>Điểm danh ngay</span></button></div>';
   }else if(op && op.type==='normal' && op.done){
     var rec=DB.attendance.find(function(r){ return r.studentId===u.id && Number(r.no)===op.no; });
-    h+='<div class="att-desc">Buổi '+op.no+' hôm nay.</div></div><span class="att-done-pill">'+ATT_IC.check+'Đã điểm danh'+(rec&&rec.time?' lúc '+esc(rec.time):'')+(rec?' · '+ATT_LEVELS[rec.level]:'')+'</span></div>';
+    h+='<div class="att-desc">Buổi '+(op.type==='normal'?op.session.ord:sessOrd(S.user.classId,op.no))+' hôm nay.</div></div><span class="att-done-pill">'+ATT_IC.check+'Đã điểm danh'+(rec&&rec.time?' lúc '+esc(rec.time):'')+(rec?' · '+ATT_LEVELS[rec.level]:'')+'</span></div>';
   }else{
-    h+='<div class="att-desc">'+(nextS?'Buổi tới: buổi '+nextS.no+', '+thuName(sdThu(nextS.date)).toLowerCase()+' '+sdVN(nextS.date)+', '+esc(nextS.start)+'–'+esc(nextS.end)+'. Nút mở từ giờ bắt đầu đến giờ tan.':'Đã qua toàn bộ các buổi có điểm danh.')+'</div></div>';
+    h+='<div class="att-desc">'+(nextS?'Buổi tới: buổi '+nextS.ord+', '+thuName(sdThu(nextS.date)).toLowerCase()+' '+sdVN(nextS.date)+', '+esc(nextS.start)+'–'+esc(nextS.end)+'. Nút mở từ giờ bắt đầu đến giờ tan.':'Đã qua toàn bộ các buổi có điểm danh.')+'</div></div>';
     h+='<button class="att-pill" disabled>'+ATT_IC.aim+'<span>Điểm danh ngay</span></button></div>';
   }
   h+='</div>';
@@ -190,13 +190,13 @@ function studentAttendTab(g){
   if(!canAbs.length) h+='<p class="att-desc" style="margin-top:10px;">Không còn buổi nào có thể báo vắng.</p>';
   else{
     h+='<label class="att-lbl">Chọn buổi vắng</label><select id="abNo">';
-    canAbs.forEach(function(s){ h+='<option value="'+s.no+'">'+thuName(sdThu(s.date))+' ('+sdVN(s.date)+'/'+s.date.slice(0,4)+') | '+esc(s.start)+'–'+esc(s.end)+' | Buổi '+s.no+' · '+kindLabel(s.kind)+'</option>'; });
+    canAbs.forEach(function(s){ h+='<option value="'+s.no+'">'+thuName(sdThu(s.date))+' ('+sdVN(s.date)+'/'+s.date.slice(0,4)+') | '+esc(s.start)+'–'+esc(s.end)+' | Buổi '+s.ord+' · '+kindLabel(s.kind)+'</option>'; });
     h+='</select><label class="att-lbl">Lý do vắng</label><textarea id="abReason" rows="3" placeholder="Nhập lý do vắng…"></textarea>';
     h+='<button class="att-wide red" onclick="sendAbsence()">'+ATT_IC.send+'<span>Gửi báo vắng</span></button>';
   }
   if(mine.length){
     h+='<div class="att-done">';
-    mine.slice().sort(function(a,b){return a.no-b.no;}).forEach(function(r){ h+='<div>Đã báo vắng buổi '+r.no+': '+esc(r.reason)+'</div>'; });
+    mine.slice().sort(function(a,b){return sessOrd(c.id,a.no)-sessOrd(c.id,b.no);}).forEach(function(r){ h+='<div>Đã báo vắng buổi '+sessOrd(c.id,r.no)+': '+esc(r.reason)+'</div>'; });
     h+='</div>';
   }
   h+='</div>';
@@ -212,7 +212,7 @@ function studentAttendTab(g){
   regs.forEach(function(r){
     var done=!!DB.attendance.find(function(a){ return a.studentId===u.id && Number(a.no)===r.missedNo && a.type==='makeup'; });
     var open=op && op.type==='makeup' && op.mk.id===r.id && !op.done;
-    h+='<div class="att-mk"><div>Bù buổi '+r.missedNo+' tại <b>'+esc(r.hostClassName)+'</b> · '+thuName(sdThu(r.hostDate))+' '+sdVN(r.hostDate)+', '+esc(r.hostStart)+'–'+esc(r.hostEnd)+'</div>'
+    h+='<div class="att-mk"><div>Bù buổi '+sessOrd(c.id,r.missedNo)+' tại <b>'+esc(r.hostClassName)+'</b> · '+thuName(sdThu(r.hostDate))+' '+sdVN(r.hostDate)+', '+esc(r.hostStart)+'–'+esc(r.hostEnd)+'</div>'
       +(done?'<span class="att-ok">✓ Đã học bù</span>'
         :open?'<button class="att-wide amber" style="width:auto;margin:0;" id="attBtn" onclick="doCheckIn()">Điểm danh học bù</button>'
         :'<button class="btn-ghost btn-sm" onclick="cancelMakeup(\''+esc(r.id)+'\')">Huỷ</button>')+'</div>';
@@ -221,7 +221,7 @@ function studentAttendTab(g){
     if(!regs.length) h+='<p class="att-desc" style="margin-top:10px;">Bạn chưa có buổi vắng nào cần học bù.</p>';
   }else{
     h+='<label class="att-lbl">Buổi bạn vắng</label><select id="mkMissed">';
-    missed.forEach(function(s){ h+='<option value="'+s.no+'">Buổi '+s.no+' · '+thuName(sdThu(s.date))+' '+sdVN(s.date)+' · '+kindLabel(s.kind)+'</option>'; });
+    missed.forEach(function(s){ h+='<option value="'+s.no+'">Buổi '+s.ord+' · '+thuName(sdThu(s.date))+' '+sdVN(s.date)+' · '+kindLabel(s.kind)+'</option>'; });
     h+='</select><label class="att-lbl">Chọn buổi học bù</label><div id="mkHostBox">'+mkHostSelect()+'</div>';
     h+='<button class="att-wide amber" id="mkGo" onclick="sendMakeup()"'+(S.mkOpts&&S.mkOpts.length?'':' disabled')+'>'+mkBtnLabel()+'</button>';
     if(!S.mkOpts) loadMakeupOptions();
@@ -377,7 +377,7 @@ function renderAttendance(){
 
   /* --- bảng sinh viên × buổi --- */
   h+='<div class="panel"><div class="panel-body flush" style="overflow-x:auto;"><table class="sch-tbl att-tbl"><thead><tr><th style="min-width:190px;">Sinh viên</th>';
-  ss.forEach(function(s){ h+='<th class="att-h">Buổi '+s.no+'<div>'+fmtDMY(s.date)+'</div></th>'; });
+  ss.forEach(function(s){ h+='<th class="att-h">Buổi '+s.ord+'<div>'+fmtDMY(s.date)+'</div></th>'; });
   h+='<th class="att-h">Đã học</th><th class="att-h">Vắng</th><th class="att-h">Chuyên cần</th></tr></thead><tbody>';
   if(!studs.length) h+='<tr><td colspan="'+(ss.length+4)+'" class="muted">Lớp chưa có sinh viên.</td></tr>';
   studs.forEach(function(u){
@@ -395,14 +395,14 @@ function renderAttendance(){
 
   /* --- báo vắng --- */
   var dateOf=function(no){ var s=ss.find(function(x){return x.no===Number(no);}); return s?s.date:''; };
-  var abs=DB.absences.filter(function(r){ return String(r.classId)===String(c.id); }).sort(function(a,b){ return a.no-b.no || String(userName(a.studentId)).localeCompare(userName(b.studentId),'vi'); });
+  var abs=DB.absences.filter(function(r){ return String(r.classId)===String(c.id); }).sort(function(a,b){ return sessOrd(c.id,a.no)-sessOrd(c.id,b.no) || String(userName(a.studentId)).localeCompare(userName(b.studentId),'vi'); });
   h+='<div class="panel"><div class="panel-head"><h3>Báo vắng</h3><span class="note">'+abs.length+' lượt</span></div><div class="panel-body flush" style="overflow-x:auto;">';
   if(!abs.length) h+='<p class="muted" style="margin:14px 18px;">Chưa có sinh viên nào báo vắng.</p>';
   else{
     h+='<table class="list att-list"><thead><tr><th>Sinh viên</th><th style="width:110px;">MSSV</th><th style="width:70px;">Buổi</th><th style="width:170px;">Thời gian</th><th>Lý do vắng</th></tr></thead><tbody>';
     abs.forEach(function(r){
       var u=DB.users.find(function(x){return x.id===r.studentId;})||{};
-      h+='<tr data-k="'+key(u.name||r.studentId,u.mssv,r.studentId)+'"><td>'+esc(u.name||r.studentId)+'</td><td>'+esc(u.mssv||'')+'</td><td>'+r.no+'</td><td>'+dayFull(dateOf(r.no))+'</td><td>'+esc(r.reason)+'</td></tr>';
+      h+='<tr data-k="'+key(u.name||r.studentId,u.mssv,r.studentId)+'"><td>'+esc(u.name||r.studentId)+'</td><td>'+esc(u.mssv||'')+'</td><td>'+sessOrd(c.id,r.no)+'</td><td>'+dayFull(dateOf(r.no))+'</td><td>'+esc(r.reason)+'</td></tr>';
     });
     h+='</tbody></table>';
   }
@@ -421,8 +421,8 @@ function renderAttendance(){
       var guest=String(r.classId)!==String(c.id);
       h+='<tr data-k="'+key(r.studentName,r.studentMssv||u.mssv,r.studentId)+'"><td>'+esc(r.studentName)+(guest?'<div class="tiny muted">SV lớp '+esc(r.className)+'</div>':'')+'</td>'
         +'<td>'+esc(r.studentMssv||u.mssv||'')+'</td>'
-        +'<td>Buổi '+r.missedNo+(r.missedDate||(!guest&&dateOf(r.missedNo))?'<div class="tiny muted">'+dayFull(r.missedDate||dateOf(r.missedNo))+'</div>':'')+'</td>'
-        +'<td>'+esc(r.hostClassName)+', buổi '+r.hostNo+'<div class="tiny muted">'+dayFull(r.hostDate)+', '+esc(r.hostStart)+'–'+esc(r.hostEnd)+'</div></td>'
+        +'<td>Buổi '+sessOrd(r.classId,r.missedNo)+(r.missedDate||(!guest&&dateOf(r.missedNo))?'<div class="tiny muted">'+dayFull(r.missedDate||dateOf(r.missedNo))+'</div>':'')+'</td>'
+        +'<td>'+esc(r.hostClassName)+', buổi '+sessOrd(r.hostClassId,r.hostNo)+'<div class="tiny muted">'+dayFull(r.hostDate)+', '+esc(r.hostStart)+'–'+esc(r.hostEnd)+'</div></td>'
         +'<td>'+esc(r.hostTeacherName||'—')+'</td>'
         +'<td>'+(rec?'<span class="att-c l0">Đã điểm danh'+(rec.time?' '+esc(rec.time):'')+'</span>':'<span class="att-c fu">Chưa điểm danh</span>')+'</td></tr>';
     });
@@ -532,7 +532,7 @@ function openAttExport(){
   var c=classOf(S.attClass), ss=attSessions(c.id);
   var studs=DB.users.filter(function(u){ return u.role==='student' && u.classId===c.id; }).sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'vi'); });
   var b='<label class="att-opt"><input type="radio" name="exT" value="day" checked> Theo buổi: cả lớp trong một buổi <select id="exDay">';
-  ss.forEach(function(s){ b+='<option value="'+s.no+'">Buổi '+s.no+' · '+sdVN(s.date)+'</option>'; });
+  ss.forEach(function(s){ b+='<option value="'+s.no+'">Buổi '+s.ord+' · '+sdVN(s.date)+'</option>'; });
   b+='</select></label>';
   b+='<label class="att-opt"><input type="radio" name="exT" value="stu"> Theo sinh viên: tất cả các buổi <select id="exStu">';
   studs.forEach(function(u){ b+='<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>'; });
@@ -552,9 +552,9 @@ function doAttExport(){
     return String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^\w.-]+/g,'_'); };
   if(t==='day'){
     var s=ss.find(function(x){ return x.no===Number(document.getElementById('exDay').value); });
-    rows=[['Lớp',c.name,'Buổi',s.no,'Ngày',fmtDMY(s.date)],[],['STT','MSSV','Họ tên','Nhóm','Tình trạng','Giờ điểm danh','Trễ (phút)','Ghi chú']];
+    rows=[['Lớp',c.name,'Buổi',s.ord,'Ngày',fmtDMY(s.date)],[],['STT','MSSV','Họ tên','Nhóm','Tình trạng','Giờ điểm danh','Trễ (phút)','Ghi chú']];
     studs.forEach(function(u,i){ rows.push([i+1,u.mssv||'',u.name,(groupOf(u.groupId)||{}).name||''].concat(attRowInfo(u.id,c.id,s))); });
-    name='DiemDanh_'+safe(c.name)+'_Buoi'+s.no+'.xlsx';
+    name='DiemDanh_'+safe(c.name)+'_Buoi'+s.ord+'.xlsx';
   }else if(t==='stu'){
     var u=studs.find(function(x){ return x.id===document.getElementById('exStu').value; }), sm=attSummary(u.id,c.id);
     var pg=attProgress(u.id,c.id);
@@ -563,7 +563,7 @@ function doAttExport(){
     rows.push([],['Đã học',pg.learned+'/'+pg.total,'Vắng',sm.absent,'Có phép',sm.excused,'Chuyên cần (tạm tính)',sm.scoreNow==null?'':sm.scoreNow]);
     name='DiemDanh_'+safe(u.name)+'.xlsx';
   }else{
-    rows=[['STT','MSSV','Họ tên','Nhóm'].concat(ss.map(function(s){ return 'Buổi '+s.no+' ('+fmtDMY(s.date)+')'; })).concat(['Vắng','Có phép','Chuyên cần'])];
+    rows=[['STT','MSSV','Họ tên','Nhóm'].concat(ss.map(function(s){ return 'Buổi '+s.ord+' ('+fmtDMY(s.date)+')'; })).concat(['Vắng','Có phép','Chuyên cần'])];
     studs.forEach(function(u,i){
       var sm=attSummary(u.id,c.id);
       rows.push([i+1,u.mssv||'',u.name,(groupOf(u.groupId)||{}).name||''].concat(ss.map(function(s){ return attRowInfo(u.id,c.id,s)[0]; })).concat([sm.absent,sm.excused,sm.scoreNow==null?'':sm.scoreNow]));

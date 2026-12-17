@@ -63,7 +63,7 @@ function skRenderGrade(c){
   }
   if(skIsMobile()){ box.innerHTML=skGradeMobile(c,s,tns,cfg,today); return; }
   var h='<div class="sch-bar" style="margin-top:-2px;"><select onchange="skPickNo(Number(this.value))">';
-  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.no+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
+  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
   h+='</select><span class="sch-slot">'+esc(s.start)+'–'+esc(s.end)+'</span><div style="flex:1"></div>'
     +(S.skDirty?'<span class="sch-dirty">Chưa lưu</span>':'')+'<button class="btn-primary" onclick="skSave()">Lưu đánh giá</button></div>';
   h+='<div class="sk-legend">'+cfg.levels.map(function(l,i){ return '<span><b class="sk-lv l'+i+'">'+i+'</b>'+esc(l)+'</span>'; }).join('')+'</div>';
@@ -113,7 +113,7 @@ function skGradeMobile(c,s,tns,cfg,today){
 
   var h='<div class="skm">';
   h+='<select class="skm-sel" onchange="skPickNo(Number(this.value))">';
-  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.no+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
+  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
   h+='</select>';
   if(groups.length>1){
     h+='<div class="skm-chips">';
@@ -124,7 +124,7 @@ function skGradeMobile(c,s,tns,cfg,today){
     h+='</div>';
   }
   h+='<div class="skm-card">';
-  h+='<div class="skm-top"><div><div class="skm-sub">'+esc(c.course)+' · '+esc(c.name.replace(c.course,'').replace(/^[\s·(]+|[\s)]+$/g,'')||c.name)+' · Buổi '+s.no+'</div>'
+  h+='<div class="skm-top"><div><div class="skm-sub">'+esc(c.course)+' · '+esc(c.name.replace(c.course,'').replace(/^[\s·(]+|[\s)]+$/g,'')||c.name)+' · Buổi '+s.ord+'</div>'
     +'<div class="skm-title">'+(lab!==undefined&&lab!==''?esc(labTitle(c.course,lab).replace(' – ',' · ')):'Chưa xếp bài')+'</div></div><span class="skm-badge">'+esc(g.name)+'</span></div>';
   h+='<div class="skm-sub">Đã chấm '+done+'/'+ms.length+' sinh viên</div><div class="skm-prog"><i style="width:'+Math.round(done*100/ms.length)+'%"></i></div>';
 
@@ -227,7 +227,7 @@ function skRenderSum(c){
   /* --- cảnh báo --- */
   var alerts=[];
   studs.forEach(function(u){
-    var mine=ev.filter(function(e){ return e.studentId===u.id; }).sort(function(a,b){ return a.no-b.no; });
+    var mine=ev.filter(function(e){ return e.studentId===u.id; }).sort(function(a,b){ return sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no); });
     K.forEach(function(k,i){
       var run=0, best=0;
       mine.forEach(function(e){ var v=e.levels[k.id]; if(v==null) return; if(v<=1){ run++; best=Math.max(best,run); } else run=0; });
@@ -274,7 +274,7 @@ function skRenderSum(c){
   if(!S.skStu || !per[S.skStu]) S.skStu=(needHelp[0]||studs[0]||{}).id;
   var su=studs.find(function(u){ return u.id===S.skStu; });
   var lowI=-1; if(su) K.forEach(function(k,i){ var v=per[su.id][k.id]; if(v!=null && (lowI<0 || v<per[su.id][K[lowI].id])) lowI=i; });
-  var seq=su&&lowI>=0?ev.filter(function(e){ return e.studentId===su.id && e.levels[K[lowI].id]!=null; }).sort(function(a,b){return a.no-b.no;}).map(function(e){ return e.levels[K[lowI].id]; }):[];
+  var seq=su&&lowI>=0?ev.filter(function(e){ return e.studentId===su.id && e.levels[K[lowI].id]!=null; }).sort(function(a,b){return sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no);}).map(function(e){ return e.levels[K[lowI].id]; }):[];
   h+='<div class="sks-two"><div class="panel"><div class="panel-head"><h3>Hồ sơ · '+(su?esc(su.name):'')+'</h3><select onchange="S.skStu=this.value;skRenderSum(classOf(S.skClass))">';
   studs.forEach(function(u){ h+='<option value="'+esc(u.id)+'"'+(u.id===S.skStu?' selected':'')+'>'+esc(u.name)+'</option>'; });
   h+='</select></div><div class="panel-body"><div style="position:relative;height:270px;"><canvas id="skRadar"></canvas></div>'
@@ -298,7 +298,7 @@ function skRenderSum(c){
   tns.forEach(function(x){
     var lst=ev.filter(function(e){ return e.no===x.no; }); if(!lst.length) return;
     var a=skAvg(lst);
-    h+='<tr><td class="l">Buổi '+x.no+' <span class="tiny muted">'+fmtDMY(x.date)+'</span></td>';
+    h+='<tr><td class="l">Buổi '+x.ord+' <span class="tiny muted">'+fmtDMY(x.date)+'</span></td>';
     K.forEach(function(k){ var v=a[k.id]; h+='<td><span class="sks-c '+skBand(v)+'">'+(v==null?'—':skFmt(v))+'</span></td>'; });
     h+='</tr>';
   });
@@ -321,7 +321,7 @@ function skDrawRadar(id, skills, sets, shortLbl){
 }
 /* Chi tiết một SV: từng buổi, từng kỹ năng, nhận xét. */
 function skStudentTable(uid, cid){
-  var cfg=skCfg(), ev=skEvals().filter(function(e){ return e.studentId===uid && String(e.classId)===String(cid); }).sort(function(a,b){ return a.no-b.no; });
+  var cfg=skCfg(), ev=skEvals().filter(function(e){ return e.studentId===uid && String(e.classId)===String(cid); }).sort(function(a,b){ return sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no); });
   var ss=sessionsOfClass(cid), c=classOf(cid);
   if(!ev.length) return '<p class="muted" style="margin:14px 18px;">Chưa có đánh giá.</p>';
   var h='<table class="list sk-heat"><thead><tr><th>Buổi</th><th class="l">Bài</th>';
@@ -329,7 +329,7 @@ function skStudentTable(uid, cid){
   h+='<th class="l">Nhận xét</th></tr></thead><tbody>';
   ev.forEach(function(e){
     var s=ss.find(function(x){ return x.no===e.no; });
-    h+='<tr><td>Buổi '+e.no+'<div class="tiny muted">'+(s?fmtDMY(s.date):'')+'</div></td><td class="tiny l">'+(e.lab!==''&&e.lab!=null&&c?esc(labTitle(c.course,e.lab)):'—')+'</td>';
+    h+='<tr><td>Buổi '+(s?s.ord:e.no)+'<div class="tiny muted">'+(s?fmtDMY(s.date):'')+'</div></td><td class="tiny l">'+(e.lab!==''&&e.lab!=null&&c?esc(labTitle(c.course,e.lab)):'—')+'</td>';
     cfg.skills.forEach(function(k){ var v=e.levels[k.id]; h+='<td><span class="sk-cell" style="background:'+skColor(v)+'" title="'+(v==null?'':esc(cfg.levels[v]))+'">'+(v==null?'—':v)+'</span></td>'; });
     h+='<td class="tiny l">'+esc(e.note||'')+'</td></tr>';
   });
@@ -357,9 +357,9 @@ function skExport(){
   var r2=[['STT','MSSV','Họ tên','Nhóm'].concat(cfg.skills.map(function(k){ return k.name; })).concat(['Số buổi được đánh giá'])];
   studs.forEach(function(u,i){ r2.push([i+1,u.mssv||'',u.name,(groupOf(u.groupId)||{}).name||''].concat(cfg.skills.map(function(k){ return skRound(per[u.id][k.id]); })).concat([ev.filter(function(e){ return e.studentId===u.id; }).length])); });
   var r3=[['MSSV','Họ tên','Buổi','Ngày','Bài'].concat(cfg.skills.map(function(k){ return k.name; })).concat(['Nhận xét'])];
-  ev.slice().sort(function(a,b){ return String(userName(a.studentId)).localeCompare(userName(b.studentId),'vi')||a.no-b.no; }).forEach(function(e){
+  ev.slice().sort(function(a,b){ return String(userName(a.studentId)).localeCompare(userName(b.studentId),'vi')||sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no); }).forEach(function(e){
     var u=DB.users.find(function(x){return x.id===e.studentId;})||{}, s=ss.find(function(x){return x.no===e.no;});
-    r3.push([u.mssv||'',u.name||e.studentId,e.no,s?fmtDMY(s.date):'',e.lab===''||e.lab==null?'':labTitle(c.course,e.lab)].concat(cfg.skills.map(function(k){ var v=e.levels[k.id]; return v==null?'':v; })).concat([e.note||'']));
+    r3.push([u.mssv||'',u.name||e.studentId,s?s.ord:e.no,s?fmtDMY(s.date):'',e.lab===''||e.lab==null?'':labTitle(c.course,e.lab)].concat(cfg.skills.map(function(k){ var v=e.levels[k.id]; return v==null?'':v; })).concat([e.note||'']));
   });
   var wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r1),'Kiem dinh');
