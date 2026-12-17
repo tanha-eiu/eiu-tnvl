@@ -802,11 +802,11 @@ function ensureReport(g,c,l){var r=reportOf(g,c,l);if(!r){r={groupId:g,course:c,
 /* Apps Script phải từ bản 3 trở lên mới có cột MSSV và các tính năng kèm theo.
    Dán Code.gs mới nhưng quên bấm Deploy là lỗi hay gặp nhất, mà triệu chứng
    lại rất mờ (cột MSSV hiện mã tài khoản), nên báo thẳng ra màn hình. */
-var GAS_VER_NEEDED = 14;  /* v14: trạng thái Hoàn thành (trước khi nộp), GV sửa bài nhóm */
+var GAS_VER_NEEDED = 15;  /* v15: đăng nhập có token, khoá ghi, chia nhỏ dữ liệu lớn */
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.17-6';
+var APP_VER = '2026.12.17-7';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -1114,16 +1114,41 @@ function checkMembers(report){
 }
 
 /* =================== KẾT NỐI BACKEND (Google Apps Script) =================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbxR6yT3oaiRELR_qsgT2Nc5Alm2e02Pcfu5m0Jl-NN3dNexAwKkJny8O0dKHqS1xb2Q/exec';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbyKbw7GoKVvxEzdZ94sGDg3FFZ6aAmuDWq8HwL510EBdodKKtKsBhCgJpNDZ3h4AfvS/exec';
 
 function gasGet(action, params){
   params = Object.assign({}, params||{});
   if(params.uid===undefined && S.user) params.uid = S.user.id;
+  if(S.token) params.token = S.token;
   var qs = Object.keys(params).map(function(k){
     return encodeURIComponent(k)+'='+encodeURIComponent(params[k]);
   }).join('&');
   var url = GAS_URL + '?action=' + encodeURIComponent(action) + (qs?('&'+qs):'');
-  return fetch(url).then(readGasJson);
+  return gasRetry(function(){ return fetch(url).then(readGasJson); }).then(gasAuthCheck);
+}
+/* v15: máy chủ bận (đang có người ghi, hoặc chạm giới hạn 30 lượt chạy cùng lúc của
+   Apps Script) → tự thử lại tối đa 3 lần sau 1,5 / 3 / 5 giây. Lỗi khác trả về ngay. */
+function gasRetry(fn){
+  var waits=[1500,3000,5000];
+  function attempt(i){
+    return fn().then(function(res){
+      if(res && res.error==='busy' && i<waits.length) return new Promise(function(ok){ setTimeout(ok,waits[i]); }).then(function(){ return attempt(i+1); });
+      return res;
+    }, function(err){
+      var busy=err && /too many|simultaneous|Service invoked|quá nhiều|Rate Limit/i.test(String(err.gasBody||err.message||''));
+      if(busy && i<waits.length) return new Promise(function(ok){ setTimeout(ok,waits[i]); }).then(function(){ return attempt(i+1); });
+      throw err;
+    });
+  }
+  return attempt(0);
+}
+/* Phiên đăng nhập hết hạn hoặc không hợp lệ → về màn hình đăng nhập. */
+function gasAuthCheck(res){
+  if(res && res.error==='auth' && S.user){
+    if(typeof dirty!=='undefined' && dirty && typeof saveLocalBackup==='function') saveLocalBackup();
+    setTimeout(function(){ alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'+(typeof dirty!=='undefined'&&dirty?' Phần đang sửa đã được giữ trên máy này.':'')); doLogout(); },0);
+  }
+  return res;
 }
 /* Khi bản deploy không còn sống, chưa cấp quyền "Anyone", hoặc Apps Script gặp
    lỗi, máy chủ trả về trang HTML chứ không phải JSON. r.json() khi đó ném lỗi
@@ -1147,11 +1172,15 @@ function gasPost(action, payload){
   /* Kèm mã người gọi để máy chủ phân quyền: admin, GV chỉ lớp mình, SV. */
   var body = Object.assign({action:action}, payload||{});
   if(body.uid===undefined && S.user) body.uid = S.user.id;
-  return fetch(GAS_URL, {
-    method:'POST',
-    headers:{'Content-Type':'text/plain'},   // cố ý dùng text/plain để tránh preflight CORS
-    body: JSON.stringify(body)
-  }).then(readGasJson);
+  if(S.token) body.token = S.token;           /* v15: máy chủ lấy người dùng từ token */
+  var js = JSON.stringify(body);
+  return gasRetry(function(){
+    return fetch(GAS_URL, {
+      method:'POST',
+      headers:{'Content-Type':'text/plain'},   // cố ý dùng text/plain để tránh preflight CORS
+      body: js
+    }).then(readGasJson);
+  }).then(gasAuthCheck);
 }
 
 /* =================== THÔNG BÁO TRẠNG THÁI (đang tải / đã lưu / lỗi) ===================
@@ -1295,7 +1324,7 @@ function doLogin(){
       e.textContent='Sai tài khoản hoặc mật khẩu.'; e.classList.remove('hidden');
       return;
     }
-    S.user=res.user; S.svTab=null; S.mkOpts=null;
+    S.user=res.user; S.token=res.token||null; S.svTab=null; S.mkOpts=null;
     return loadBootstrap().then(function(){
       btn.disabled=false; btn.textContent='Đăng nhập';
       document.getElementById('loginScreen').classList.add('hidden');
