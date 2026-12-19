@@ -170,6 +170,7 @@ input,textarea,select{font-family:var(--ui);color:var(--ink);}
 .wrap{max-width:1120px;margin:0 auto;padding:26px 20px 60px;}
 .wrap.wide{max-width:1320px;}
 
+.ct-list{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;} .ct-list label{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;cursor:pointer;} .ct-list b{display:block;font-size:13.5px;} .ct-list em{font-style:normal;font-size:12px;color:var(--ink-soft);}
 .crumbs{font-size:12.5px;color:var(--ink-soft);margin-bottom:16px;}
 .crumbs a{color:var(--accent);cursor:pointer;font-weight:500;}
 .crumbs a:hover{text-decoration:underline;}
@@ -232,6 +233,10 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .actionbar .spacer{flex:1;}
 
 @media (max-width:640px){ .admin-tabs.sv-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:0;overflow:visible;margin-left:0;margin-right:0;padding:0;} .sv-tabs .admin-tab{padding:11px 2px;font-size:12.5px;text-align:center;border-radius:8px 8px 0 0;} }
+.gv-live{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:rgba(25,118,210,.07);border:1px solid rgba(25,118,210,.25);margin-bottom:14px;font-size:13.5px;color:var(--ink-soft);}
+.gv-live b{color:var(--ink);font-size:15px;}
+.gv-live-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
+.gv-live-who{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
 .cl-slot{display:grid;grid-template-columns:56px 1fr 1fr 14px 1fr;gap:8px;align-items:center;margin-bottom:8px;}
 .cl-slot select,.cl-slot input{width:100%;min-width:0;}
 .cl-sn{font-size:13px;font-weight:600;color:var(--ink-soft);}
@@ -615,7 +620,7 @@ input.sync-flash,[contenteditable].sync-flash,.mf.sync-flash{background:var(--gr
    DỮ LIỆU DEMO (in-memory). Bản thật: Google Sheets qua Apps Script.
    =================================================================== */
 var DB={
-  assess:[],
+  assess:[], deductions:[],
   sessions:[],
   attendance:[], absences:[], makeups:[], attCfg:null,
   courses:[
@@ -802,11 +807,11 @@ function ensureReport(g,c,l){var r=reportOf(g,c,l);if(!r){r={groupId:g,course:c,
 /* Apps Script phải từ bản 3 trở lên mới có cột MSSV và các tính năng kèm theo.
    Dán Code.gs mới nhưng quên bấm Deploy là lỗi hay gặp nhất, mà triệu chứng
    lại rất mờ (cột MSSV hiện mã tài khoản), nên báo thẳng ra màn hình. */
-var GAS_VER_NEEDED = 15;  /* v15: đăng nhập có token, khoá ghi, chia nhỏ dữ liệu lớn */
+var GAS_VER_NEEDED = 21;  /* v21: giảng viên phụ */
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.17-7';
+var APP_VER = '2026.12.20-3';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -833,36 +838,55 @@ function statusLabel(s){return {empty:'Chưa làm',draft:'Đang viết',done:'Đ
 function isInGrading(s){ return s==='submitted'||s==='graded'||s==='returned'||s==='resubmitted'; }
 function isPending(s){ return s==='submitted'||s==='resubmitted'; }
 
-/* ==================== RUBRIC CHẤM THÍ NGHIỆM ====================
-   Lấy đúng theo Rubric [1] trong đề cương PHYS102 (thang 100, 4 mức chất
-   lượng). Hai tiêu chí chấm theo TỪNG SINH VIÊN, hai tiêu chí chấm theo BÁO
-   CÁO của cả nhóm — vì báo cáo là sản phẩm chung, còn chuyên cần và phần hỏi
-   lý thuyết là của riêng mỗi em.
-   Trọng số để tập trung ở đây: sửa một chỗ là đổi toàn hệ thống, phòng khi đề
-   cương điều chỉnh. Tổng 4 trọng số phải bằng 100. */
+/* ==================== RUBRIC CHẤM BÁO CÁO THÍ NGHIỆM (v17) ====================
+   Theo Rubric [1] của đề cương, mỗi bài thí nghiệm chấm trên thang 100:
+     Chuẩn bị thí nghiệm (nhiệm vụ, phương pháp đo)  20%  CLO4      GV chấm báo cáo
+     Thí nghiệm & xử lý số liệu                      50%  CLO5, 6   GV chấm báo cáo, trừ điểm cá nhân
+     Kết quả                                          20%  CLO4, 5   GV chấm báo cáo
+     Chuyên cần (buổi TN + buổi BC của bài)           10%  CLO7      tự động từ điểm danh
+   Ba cột đầu chấm theo báo cáo của cả nhóm; chuyên cần và điểm trừ là của
+   từng sinh viên. Điểm báo cáo = trung bình 5 bài, bài thiếu tính 0.
+   cloW: phần trọng số của tiêu chí dành cho từng CLO khi tính mức đạt CLO
+   (tiêu chí gắn 2 CLO thì chia đôi). */
 var RUBRIC=[
-  {key:'attendance', short:'Chuyên cần', level:'student', weight:10, clo:'CLO7', clos:['CLO7'],
-   label:'Chuyên cần, đúng giờ',
-   from:'Giảng viên điểm danh tại lớp, nhập vào cuối đợt',
-   desc:['Đúng giờ','Trễ không quá 10 phút','Trễ không quá 20 phút','Trễ quá 20 phút']},
-  {key:'theory', short:'Lý thuyết', level:'student', weight:20, clo:'CLO4', clos:['CLO4'],
-   label:'Chuẩn bị lý thuyết',
-   from:'Giảng viên hỏi tại lớp, nhập 1 lần cuối đợt',
-   desc:['Trả lời đầy đủ và đúng tất cả câu hỏi','Đúng trên 65% số câu','Đúng trên 50% số câu','Đúng dưới 50% số câu']},
-  {key:'skills', short:'Thao tác & xử lý', level:'report', weight:50, clo:'CLO5, CLO6', clos:['CLO5','CLO6'],
-   label:'Thao tác thiết bị & xử lý số liệu',
-   from:'Chấm từ bảng số liệu và phần tính toán trong báo cáo',
+  {key:'prep', short:'Chuẩn bị', level:'report', weight:20, clo:'CLO4', clos:['CLO4'], cloW:{CLO4:20},
+   label:'Chuẩn bị thí nghiệm',
+   from:'Phần nhiệm vụ và phương pháp đo trong báo cáo',
+   desc:['Nêu đúng, đầy đủ nhiệm vụ, cơ sở lý thuyết và phương pháp đo','Đúng, còn thiếu sót nhỏ','Đúng một phần, thiếu nhiều ý','Sai hoặc bỏ trống phần lớn']},
+  {key:'skills', short:'Thí nghiệm', level:'report', weight:50, clo:'CLO5, CLO6', clos:['CLO5','CLO6'], cloW:{CLO5:25,CLO6:25},
+   label:'Thí nghiệm & xử lý số liệu',
+   from:'Bảng số liệu và phần tính toán; trừ điểm cá nhân trong buổi thí nghiệm',
    desc:['Làm đúng thí nghiệm, xử lý số liệu tốt','Làm đúng, xử lý số liệu khá','Làm đúng nhưng xử lý số liệu sai','Làm sai và xử lý số liệu sai']},
-  {key:'results', short:'Kết quả', level:'report', weight:20, clo:'CLO4, CLO5', clos:['CLO4','CLO5'],
-   label:'Kết quả & kết luận',
-   from:'Chấm từ khung kết quả cuối bài',
-   desc:['Kết quả đúng, trả lời đúng mọi câu hỏi','Đúng trên 65% số câu','Đúng trên 50% số câu','Đúng dưới 50% số câu']}
+  {key:'results', short:'Kết quả', level:'report', weight:20, clo:'CLO4, CLO5', clos:['CLO4','CLO5'], cloW:{CLO4:10,CLO5:10},
+   label:'Kết quả',
+   from:'Khung kết quả và kết luận cuối bài',
+   desc:['Kết quả đúng, trả lời đúng mọi câu hỏi','Đúng trên 65% số câu','Đúng trên 50% số câu','Đúng dưới 50% số câu']},
+  {key:'attendance', short:'Chuyên cần', level:'student', weight:10, clo:'CLO7', clos:['CLO7'], cloW:{CLO7:10},
+   label:'Chuyên cần',
+   from:'Tự động từ điểm danh buổi thí nghiệm và buổi làm báo cáo của bài',
+   desc:['Đúng giờ','Trễ không quá 10 phút','Trễ không quá 20 phút','Trễ quá 20 phút hoặc vắng']}
 ];
+var REPORT_KEYS=['prep','skills','results'];
 var RUBRIC_BANDS=[
   {min:80, label:'Giỏi',     color:'var(--green)'},
   {min:65, label:'Khá',      color:'var(--accent-text)'},
   {min:50, label:'Đạt',      color:'var(--gold-dark)'},
   {min:0,  label:'Chưa đạt', color:'var(--red)'}
+];
+/* Nút chấm nhanh: mỗi mức một điểm đại diện, GV vẫn gõ số khác được. */
+var QUICK_LEVELS=[{label:'Giỏi',v:90},{label:'Khá',v:75},{label:'Đạt',v:60},{label:'Chưa đạt',v:40}];
+/* Điểm trừ: mỗi lần trừ 5 điểm trên cột "Thí nghiệm & xử lý số liệu" (thang 100),
+   tức điểm bài giảm 2,5. Lý do chỉ gắn CLO5 hoặc CLO6 — đúng 2 CLO của cột đó. */
+var DED_PTS=5;
+var DED_REASONS=[
+  {t:'Không tham gia làm thí nghiệm cùng nhóm',     clo:'CLO6'},
+  {t:'Làm việc riêng, dùng điện thoại trong giờ',   clo:'CLO6'},
+  {t:'Không phối hợp, gây cản trở nhóm',            clo:'CLO6'},
+  {t:'Không dọn dẹp, sắp xếp dụng cụ sau buổi',     clo:'CLO6'},
+  {t:'Không chuẩn bị trước nội dung bài',           clo:'CLO5'},
+  {t:'Thao tác sai quy trình, không an toàn',       clo:'CLO5'},
+  {t:'Làm hỏng hoặc thất lạc dụng cụ',              clo:'CLO5'},
+  {t:'Ghi số liệu cẩu thả, tự ý sửa số liệu',       clo:'CLO5'}
 ];
 /* Chuẩn đầu ra học phần liên quan tới phần thí nghiệm, lấy từ đề cương. */
 var CLO_INFO={
@@ -876,15 +900,15 @@ function cloList(){
   RUBRIC.forEach(function(c){ (c.clos||[]).forEach(function(k){ if(out.indexOf(k)<0) out.push(k); }); });
   return out.sort();
 }
-/* Điểm của 1 sinh viên theo MỘT chuẩn đầu ra = trung bình có trọng số của các
-   tiêu chí gắn với chuẩn đó. Tiêu chí chưa chấm bị loại khỏi phép tính. */
+/* Điểm 1 CLO từ các cột điểm (thang 100) của một bài: trung bình có trọng số
+   theo cloW. Cột chưa có điểm bị loại khỏi phép tính. */
 function cloScoreOf(parts, cloKey){
   var sum=0, tot=0;
   RUBRIC.forEach(function(c){
-    if((c.clos||[]).indexOf(cloKey)<0) return;
+    var w=(c.cloW||{})[cloKey]; if(!w) return;
     var v=parts[c.key];
     if(v==null||!isFinite(v)) return;
-    sum+=v*c.weight; tot+=c.weight;
+    sum+=v*w; tot+=w;
   });
   return tot? Math.round(sum/tot*10)/10 : null;
 }
@@ -946,90 +970,105 @@ function bandChip(v){
   if(!b) return '<span class="tiny muted">chưa chấm</span>';
   return '<span class="status" style="background:transparent;border-color:'+b.color+';color:'+b.color+';">'+b.label+'</span>';
 }
-function rubricVal(r,key){ return key==='skills' ? r.scSkills : r.scResults; }
+function r1(v){ return Math.round(v*10)/10; }
+function rubricVal(r,key){ return !r?null : key==='prep'?r.scPrep : key==='skills'?r.scSkills : key==='results'?r.scResults : null; }
+function numOrNull(v){ return (v==null||v===''||!isFinite(Number(v)))?null:Number(v); }
 
-/* Điểm của MỘT báo cáo = 2 tiêu chí mức nhóm, quy về thang 100.
-   Tiêu chí chưa chấm bị LOẠI khỏi phép tính (không coi là 0 điểm), nên chấm
-   dở dang vẫn xem được điểm tạm của phần đã chấm. */
+/* Điểm báo cáo của NHÓM (thang 100): 3 cột GV chấm, quy về 100 theo tỉ lệ
+   20:50:20. Thiếu cột nào thì coi là chưa chấm xong. */
 function reportRubricScore(r){
   if(!r) return null;
-  var sum=0, tot=0;
-  RUBRIC.forEach(function(c){
-    if(c.level!=='report') return;
-    var v=rubricVal(r,c.key);
-    if(v==null||!isFinite(Number(v))) return;
-    sum+=Number(v)*c.weight; tot+=c.weight;
+  var p=numOrNull(r.scPrep), k=numOrNull(r.scSkills), q=numOrNull(r.scResults);
+  if(p==null||k==null||q==null) return null;
+  return r1((0.2*p+0.5*k+0.2*q)/0.9);
+}
+function reportFullyGraded(r){ return !!(r && r.status==='graded' && reportRubricScore(r)!=null); }
+
+/* Các buổi tính chuyên cần cho 1 bài của 1 nhóm: (các) buổi TN nhóm làm bài
+   đó + buổi làm báo cáo đi liền sau. Buổi BC không gắn bài, nên ghép theo thứ
+   tự: mỗi buổi BC nhận buổi TN sớm nhất chưa được ghép (TN,TN,BC,BC vẫn đúng). */
+function labSessionsFor(cid, gid, lab){
+  var c=classOf(cid); if(!c || typeof sessionsOfClass!=='function') return [];
+  var all=sessionsOfClass(cid), rot=c.rotation||{}, queue=[], pair={};
+  all.forEach(function(s){
+    if(s.kind==='tn'){ var l=labForSession(all,rot,gid,s.no); if(l!=null) queue.push({s:s, lab:Number(l)}); }
+    else if(s.kind==='bc' && queue.length){ var t=queue.shift(); if(!pair[t.lab]) pair[t.lab]=s; }
   });
-  return tot? Math.round(sum/tot*10)/10 : null;
+  var out=all.filter(function(s){ return s.kind==='tn' && Number(labForSession(all,rot,gid,s.no))===Number(lab); });
+  if(pair[lab]) out.push(pair[lab]);
+  return out.filter(function(s){ return s.attend; });
 }
-function assessOf(uid,course){
-  for(var i=0;i<DB.assess.length;i++){
-    if(String(DB.assess[i].studentId)===String(uid)&&String(DB.assess[i].course)===String(course)) return DB.assess[i];
-  }
-  return null;
+/* Chuyên cần của 1 SV cho 1 bài (thang 100) = trung bình các buổi đã diễn ra.
+   Vắng (kể cả có phép) = 0; mức trễ lấy theo cài đặt điểm danh của lớp. */
+function labAttendance(uid, cid, gid, lab){
+  var ss=labSessionsFor(cid,gid,lab), cfg=classAtt(classOf(cid)), items=[], sum=0, n=0;
+  ss.forEach(function(s){
+    var st=attState(uid,cid,s), v=null;
+    if(st.state==='present') v=Math.round((cfg.w[st.level]||0)*100);
+    else if(st.state==='absent') v=0;
+    items.push({s:s, st:st, v:v});
+    if(v!=null){ sum+=v; n++; }
+  });
+  return { score: n? r1(sum/n) : null, items:items };
 }
-/* Điểm học phần thí nghiệm của MỘT sinh viên: gộp 2 tiêu chí cá nhân của em đó
-   với trung bình 2 tiêu chí nhóm trên các báo cáo đã chấm.
-   Trả kèm phần chi tiết để sau này xuất báo cáo kiểm định theo từng CLO. */
-/* Điểm MỘT báo cáo trên thang 20 — đúng con số sinh viên nhìn thấy. */
-function reportScore20(r){
-  var s=reportRubricScore(r);
-  return s==null ? null : Math.round(s/5*10)/10;
+function deductionsOf(uid, course, lab){
+  return (DB.deductions||[]).filter(function(d){
+    return String(d.studentId)===String(uid) && d.course===course && (lab==null || Number(d.lab)===Number(lab));
+  });
 }
-
-/* Điểm học phần thí nghiệm của một sinh viên.
-
-   Phần báo cáo tính bằng cách CỘNG điểm từng bài trên thang 20, chứ không lấy
-   trung bình hai tiêu chí rồi quy đổi. Hai cách chênh nhau khoảng 0,1 do làm
-   tròn, và sinh viên sẽ cộng tay năm ô điểm của mình — nên con số hệ thống đưa
-   ra phải khớp đúng với phép cộng đó.
-
-   parts.skills / parts.results vẫn là trung bình từng tiêu chí: hai giá trị này
-   dùng để tính CLO, nơi cần biết riêng từng tiêu chí.
-
-   Chấm chưa đủ năm bài thì lấy trung bình các bài đã chấm rồi nhân cho đủ số
-   bài, để xem giữa kỳ vẫn có ý nghĩa. Chấm đủ thì phép này trả về đúng tổng. */
+/* Điểm 1 bài của 1 SV:
+   điểm bài = 0,2·CB + 0,5·max(0, TN − 5·số lần trừ) + 0,2·KQ + 0,1·CC
+   Điểm CLO của bài: lần trừ gắn CLO nào chỉ trừ vào CLO đó. */
+function studentLabScore(u, g, lab){
+  var r=reportOf(g.id,g.course,lab);
+  var graded=reportFullyGraded(r);
+  var cc=labAttendance(u.id,g.classId,g.id,lab);
+  var ds=deductionsOf(u.id,g.course,lab);
+  var n5=ds.filter(function(d){return d.clo!=='CLO6';}).length, n6=ds.length-n5;
+  var o={lab:lab, report:r||null, graded:graded, group:graded?reportRubricScore(r):null,
+         cc:cc.score, ccItems:cc.items, deds:ds, dedPts:0, score:null, parts:{}, clos:{}};
+  if(!graded){ o.parts.attendance=cc.score; return o; }
+  var p=Number(r.scPrep), k=Number(r.scSkills), q=Number(r.scResults);
+  var kNet=Math.max(0, k-DED_PTS*ds.length);
+  o.dedPts=r1(0.5*(k-kNet));
+  o.score=r1(0.2*p+0.5*kNet+0.2*q+0.1*(cc.score||0));
+  o.parts={prep:p, skills:kNet, results:q, attendance:cc.score};
+  o.clos={
+    CLO4: cloScoreOf({prep:p, results:q}, 'CLO4'),
+    CLO5: cloScoreOf({skills:Math.max(0,k-DED_PTS*n5), results:q}, 'CLO5'),
+    CLO6: cloScoreOf({skills:Math.max(0,k-DED_PTS*n6)}, 'CLO6'),
+    CLO7: cc.score
+  };
+  return o;
+}
+/* Tổng hợp cả đợt cho 1 SV. Điểm báo cáo = trung bình mọi bài của môn, bài
+   chưa chấm/không nộp tính 0. parts/clos là trung bình trên các bài đã chấm
+   (dùng cho thống kê và kiểm định). */
 function studentRubricScore(u){
   var g=groupOf(u.groupId);
   var course=g?g.course:null;
-  var a=course?assessOf(u.id,course):null;
-  var parts={}, sum=0, tot=0, missing=[];
-
-  RUBRIC.forEach(function(c){
-    var v=null;
-    if(c.level==='student'){
-      if(a&&a[c.key]!=null&&a[c.key]!==''&&isFinite(Number(a[c.key]))) v=Number(a[c.key]);
-    }else{
-      var vals=[];
-      if(g) DB.reports.forEach(function(r){
-        if(r.groupId!==g.id||r.course!==course) return;
-        var x=rubricVal(r,c.key);
-        if(x!=null&&isFinite(Number(x))) vals.push(Number(x));
-      });
-      if(vals.length) v=vals.reduce(function(p,q){return p+q;},0)/vals.length;
-    }
-    parts[c.key]= v==null?null:Math.round(v*10)/10;
-    if(c.level!=='student') return;              /* tiêu chí nhóm gộp lại bên dưới */
-    if(v==null){ missing.push(c.label); return; }
-    sum+=v*c.weight; tot+=c.weight;
-  });
-
-  var labsTotal = course? labsForCourse(course).length : 0;
-  var sum20=0, labsGraded=0;
-  if(g) DB.reports.forEach(function(r){
-    if(r.groupId!==g.id||r.course!==course) return;
-    var x=reportScore20(r);
-    if(x!=null){ sum20+=x; labsGraded++; }
-  });
-  var report100 = labsGraded ? Math.round(sum20/labsGraded*labsTotal*10)/10 : null;
-
-  var wRep=0; RUBRIC.forEach(function(c){ if(c.level==='report') wRep+=c.weight; });
-  if(report100==null) missing.push('Báo cáo thí nghiệm');
-  else { sum+=report100*wRep; tot+=wRep; }
-
-  return { parts:parts, weightUsed:tot, report100:report100, sum20:Math.round(sum20*10)/10,
-           labsGraded:labsGraded, labsTotal:labsTotal,
-           score: tot? Math.round(sum/tot*10)/10 : null, missing:missing };
+  var labs=course? labsForCourse(course) : [];
+  var rows=g? labs.map(function(l){ return studentLabScore(u,g,l.no); }) : [];
+  var graded=rows.filter(function(x){return x.graded;});
+  var avg=function(arr){ arr=arr.filter(function(v){return v!=null&&isFinite(v);}); return arr.length? r1(arr.reduce(function(a,b){return a+b;},0)/arr.length) : null; };
+  var parts={}, clos={};
+  RUBRIC.forEach(function(c){ parts[c.key]=avg(graded.map(function(x){return x.parts[c.key];})); });
+  cloList().forEach(function(k){ clos[k]=avg(graded.map(function(x){return x.clos[k];})); });
+  var sum=rows.reduce(function(a,x){return a+(x.score||0);},0);
+  var nDed=rows.reduce(function(a,x){return a+x.deds.length;},0);
+  return { labs:rows, parts:parts, clos:clos,
+           labsGraded:graded.length, labsTotal:labs.length,
+           report100: labs.length&&graded.length? r1(sum/labs.length) : null,
+           score:     labs.length&&graded.length? r1(sum/labs.length) : null,
+           ccAvg: avg(rows.map(function(x){return x.cc;})),
+           nDed:nDed, dedPts: r1(rows.reduce(function(a,x){return a+x.dedPts;},0)),
+           weightUsed: 100,
+           missing: rows.filter(function(x){return !x.graded;}).map(function(x){return 'Bài '+x.lab;}) };
+}
+/* Điểm bài của SV đang đăng nhập (dùng ở các danh sách bài) */
+function myLabScore(lab){
+  var g=groupOf(S.user&&S.user.groupId); if(!g) return null;
+  return studentLabScore(S.user,g,lab).score;
 }
 
 /* ================= HẠN NỘP THEO LỚP =================
@@ -1114,7 +1153,7 @@ function checkMembers(report){
 }
 
 /* =================== KẾT NỐI BACKEND (Google Apps Script) =================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbyKbw7GoKVvxEzdZ94sGDg3FFZ6aAmuDWq8HwL510EBdodKKtKsBhCgJpNDZ3h4AfvS/exec';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbws_apXV50Byb1XYdb4cbSRLOtcXlmMgXGAJPssCYdcQCz6K900zbFrOao7_VgbHAzl/exec';
 
 function gasGet(action, params){
   params = Object.assign({}, params||{});
@@ -1180,7 +1219,10 @@ function gasPost(action, payload){
       headers:{'Content-Type':'text/plain'},   // cố ý dùng text/plain để tránh preflight CORS
       body: js
     }).then(readGasJson);
-  }).then(gasAuthCheck);
+  }).then(gasAuthCheck).then(function(res){
+    if(res && res.ok!==false && typeof liveAfterWrite==='function') liveAfterWrite(action, payload||{}, res);
+    return res;
+  });
 }
 
 /* =================== THÔNG BÁO TRẠNG THÁI (đang tải / đã lưu / lỗi) ===================
@@ -1227,11 +1269,13 @@ function loadBootstrap(){
   return gasGet('bootstrap', {uid: S.user?S.user.id:''}).then(function(res){
     S.gasVer   = Number(res.ver||0);
     S.lastLoad = Date.now();
+    if(typeof liveStart==='function') setTimeout(liveStart,0);
     paintVer();
     DB.users   = res.users   || [];
     DB.classes = res.classes || [];
     DB.groups  = res.groups  || [];
     DB.assess  = res.assess  || [];
+    DB.deductions = res.deductions || [];
     DB.sessions= res.sessions|| [];
     DB.attendance=res.attendance||[]; DB.absences=res.absences||[]; DB.makeups=res.makeups||[];
     DB.attCfg  = res.attCfg || null;
@@ -1243,6 +1287,7 @@ function loadBootstrap(){
       return { groupId:r.groupId, course:r.course, lab:r.lab, status:r.status,
         data:null, lastEditBy:r.lastEditBy||null, lastEditAt:r.lastEditAt||null,
         submittedAt:r.submittedAt||null, grade: r.grade,
+        scPrep: r.scPrep==null?null:r.scPrep,
         scSkills: r.scSkills==null?null:r.scSkills,
         scResults: r.scResults==null?null:r.scResults,
         /* vòng đời bài (Code.gs v10) */
@@ -1270,7 +1315,19 @@ function ensureReportData(groupId,course,lab){
 
 /* Sau mỗi thao tác ghi (thêm/sửa/xóa Lớp, Nhóm, tài khoản...), tải lại toàn bộ DB từ Sheet
    rồi vẽ lại — tránh lệch ID giữa bộ đếm cục bộ và ID server thật sự sinh ra. */
+/* v16: với màn hình quản lý của GV, vẽ lại NGAY bằng dữ liệu đã cập nhật tại chỗ
+   (lớp/nhóm vừa tạo đã được thêm vào DB), rồi tải lại ngầm để đồng bộ; xong thì
+   vẽ lại lần nữa nếu thầy vẫn đang ở màn hình đó và không đang nhập liệu. */
+var NAV_SEQ=0;
 function refreshAndRender(renderFn){
+  if(S.user && isStaff() && S.lab==null){
+    try{ renderFn(); }catch(e){ console.error(e); }
+    var nav=NAV_SEQ;
+    return loadBootstrap().then(function(){
+      if(nav!==NAV_SEQ || liveBusy()) return;
+      var y=window.scrollY; renderFn(); window.scrollTo(0,y);
+    });
+  }
   return loadBootstrap().then(renderFn);
 }
 /* ===== Tải lại dữ liệu mới nhất, giữ nguyên màn hình đang xem =====
@@ -1346,6 +1403,7 @@ document.getElementById('liPass').addEventListener('keydown',function(e){if(e.ke
 function doLogout(){
   closeReportChannel();
   closeProgressChannel();
+  if(typeof liveStop==='function') liveStop();
   S={user:null,course:null,lab:null,adminTab:'submissions',gradeCtx:null,classTab:'C1'};
   document.getElementById('app').classList.add('hidden');
   document.getElementById('fabInsert').classList.add('hidden');
@@ -1397,6 +1455,7 @@ function renderLabsList(g){
     h+=svTabBar(tab);
     var body={sum:svDashboard, prog:svTimeline, raw:svRawTab, rep:svReportsTab,
               learn:(typeof studentContentTab==='function'?studentContentTab:null),
+              grade:(typeof svGradesTab==='function'?svGradesTab:null),
               att:(typeof studentAttendTab==='function'?studentAttendTab:null)}[tab];
     if(body){ h+=body(g); setView(h); return; }
   }
@@ -1405,7 +1464,6 @@ function renderLabsList(g){
   if(allSub){
     h+='<div class="alert ok"><b>Đã nộp bài cuối kỳ.</b> Toàn bộ 5 báo cáo đã khóa, không chỉnh sửa được. Liên hệ giảng viên nếu cần mở lại.</div>';
   }else{
-    h+='<div class="alert info">Các thành viên trong nhóm có thể cùng mở một báo cáo; nội dung được đồng bộ theo thời gian thực. <b>Nộp báo cáo cuối kỳ</b> nộp toàn bộ các bài cùng lúc và khoá chỉnh sửa.</div>';
     h+='<div class="alert warn">Mỗi báo cáo chỉ tính điểm cho những thành viên có tên trong ô <b>Họ tên</b> của báo cáo đó.</div>';
   }
 
@@ -1430,7 +1488,7 @@ function renderLabsList(g){
     h+='<td class="tiny muted">'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td>';
     /* Trả bài: chỉ hiện điểm khi GV đã chấm xong VÀ đã công bố điểm cho lớp */
     h+='<td>'+(published && r.status==='graded' && r.grade!=null
-      ? '<b style="color:var(--accent-text);">'+fmt20(r.grade)+'</b><span class="tiny muted">/20</span>'
+      ? '<b style="color:var(--accent-text);">'+fmt(myLabScore(l.no))+'</b><span class="tiny muted">/100</span>'
       : '<span class="tiny muted">'+(r.status==='graded'&&!published?'chưa công bố':'—')+'</span>')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
@@ -1440,8 +1498,8 @@ function renderLabsList(g){
     h+='<div class="actionbar"><div class="spacer"></div><button class="btn-gold"'+(past?' disabled':'')
       +' onclick="confirmSubmitAll()">'+ic('send')+'Nộp báo cáo cuối kỳ ('+labs.length+' bài)</button></div>';
     h+='<p class="hint" style="text-align:right;">'+(past
-      ? 'Đã quá hạn nộp — nút nộp bị khoá. Liên hệ giảng viên để được mở lại.'
-      : 'Thời gian nộp ghi theo giờ máy chủ, không lấy theo giờ máy sinh viên.')+'</p>';
+      ? 'Đã quá hạn nộp.'
+      : 'Nộp toàn bộ các bài cùng lúc · sau khi nộp không sửa được.')+'</p>';
   }
   setView(h);
 }
@@ -1504,73 +1562,7 @@ function studentSummaryTab(g){
   return h;
 }
 /* Phần bảng điểm, dùng chung cho trang "Điểm của tôi" và tab Tổng quan. */
-function myGradesBody(g){
-  var h='', cls=classOf(g.classId), labs=labsForCourse(g.course);
-  if(!gradesVisible()){
-    h+='<div class="alert info">Giảng viên chưa công bố điểm của lớp này. Khi có điểm, bảng điểm sẽ hiện tại đây.</div>';
-    return h;
-  }
-
-  var res=studentRubricScore(S.user);
-
-  /* --- Từng bài thí nghiệm --- */
-  h+='<div class="panel"><div class="panel-head"><h3>Báo cáo thí nghiệm</h3>';
-  h+='<span class="note">mỗi bài 20 điểm · năm bài cộng lại 100 điểm</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr>';
-  h+='<th style="width:56px;">Bài</th><th>Tên bài thí nghiệm</th><th style="width:120px;">Điểm</th></tr></thead><tbody>';
-  labs.forEach(function(l){
-    var r=reportOf(g.id,g.course,l.no);
-    var mod=getLabModule(g.course,l.no);
-    var v=(r&&r.status==='graded')?reportScore20(r):null;
-    h+='<tr><td><b>'+l.no+'</b></td><td>'+esc(mod?mod.title:l.title)+'</td>';
-    h+='<td>'+(v!=null?'<b style="color:var(--accent-text);">'+String(v).replace('.',',')+'</b><span class="tiny muted">/20</span>'
-                      :'<span class="tiny muted">chưa chấm</span>')+'</td></tr>';
-  });
-  h+='<tr style="background:var(--surface-hover);"><td colspan="2"><b>Tổng '+res.labsGraded+'/'+res.labsTotal+' bài đã chấm</b></td>';
-  h+='<td><b style="font-size:16px;color:var(--accent-text);">'+String(res.sum20).replace('.',',')+'</b>'
-   +'<span class="tiny muted">/100</span></td></tr>';
-  h+='</tbody></table></div></div>';
-
-  /* --- Các cột thành phần --- */
-  h+='<div class="panel"><div class="panel-head"><h3>Các cột điểm thành phần</h3>';
-  h+='<span class="note">thang 100</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr>';
-  h+='<th>Thành phần</th><th style="width:110px;">Trọng số</th><th style="width:110px;">Điểm</th>'
-   +'<th style="width:120px;">Quy đổi</th></tr></thead><tbody>';
-
-  var partial = res.labsGraded>0 && res.labsGraded<res.labsTotal;
-  var rows=[
-    {label:'Báo cáo thí nghiệm',
-     note: partial ? ('ước tính từ '+res.labsGraded+'/'+res.labsTotal+' bài đã chấm')
-                   : 'tổng điểm '+res.labsTotal+' bài thí nghiệm',
-     w:70, v:res.report100},
-    {label:'Chuẩn bị lý thuyết', note:'giảng viên hỏi bài tại lớp',           w:20, v:res.parts.theory},
-    {label:'Chuyên cần, đúng giờ', note:'ghi nhận trong các buổi thí nghiệm', w:10, v:res.parts.attendance}
-  ];
-  rows.forEach(function(x){
-    h+='<tr><td>'+x.label+'<div class="tiny muted">'+x.note+'</div></td>';
-    h+='<td class="tiny">'+x.w+'%</td>';
-    h+='<td><b>'+(x.v==null?'<span class="tiny muted">chưa có</span>':fmt(x.v))+'</b></td>';
-    h+='<td class="tiny muted">'+(x.v==null?'—':fmt(Number(x.v)*x.w/100)+' / '+x.w)+'</td></tr>';
-  });
-  h+='</tbody></table></div></div>';
-
-  /* --- Điểm tổng --- */
-  h+='<div class="panel" style="border-color:var(--accent-line);">';
-  h+='<div class="panel-head" style="background:var(--accent-soft);"><h3 style="color:var(--accent-text);">Điểm học phần thí nghiệm</h3>';
-  h+='<span class="note">trên thang 100</span></div><div class="panel-body">';
-  h+='<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;">';
-  h+='<div style="font-family:var(--display);font-size:42px;font-weight:700;color:var(--accent-text);line-height:1;">'
-   +fmt(res.score)+'</div>';
-  h+='<div>'+bandChip(res.score)+'</div></div>';
-  if(res.missing.length)
-    h+='<p class="hint" style="margin:14px 0 0;">Chưa có: <b>'+res.missing.map(esc).join(', ')
-      +'</b>. Điểm hiện tại tính trên '+res.weightUsed+'% trọng số đã có và sẽ thay đổi khi chấm đủ.</p>';
-  h+='<p class="hint" style="margin:10px 0 0;">Thắc mắc về điểm, liên hệ trực tiếp giảng viên phụ trách lớp.</p>';
-  h+='</div></div>';
-
-  return h;
-}
+/* myGradesBody: chuyển sang modules/scores.js (v17) */
 function goMyGrades(){
   if(!confirmLeaveDirty()) return;
   closeReportChannel(); showFab(false);
@@ -1639,6 +1631,7 @@ function doSubmitAll(){
     }
     labsForCourse(g.course).forEach(function(l){
       var r=ensureReport(g.id,g.course,l.no); r.status='submitted'; r.submittedAt=res.submittedAt;
+      rtMeta(g.id,g.course,l.no,{status:'submitted', at:res.submittedAt||new Date().toISOString()});
     });
     updateToast(tId,'Đã nộp báo cáo cuối kỳ.','success');
     closeModal(); goLabs();
@@ -1649,7 +1642,7 @@ function doSubmitAll(){
   });
   });
 }
-function closeModal(){document.getElementById('modalHost').innerHTML='';}
+function closeModal(){if(typeof liveUnwatch==='function') liveUnwatch('rawview'); document.getElementById('modalHost').innerHTML='';}
 
 /* =================== FORM BÁO CÁO =================== */
 function goReport(labNo){
@@ -1662,22 +1655,26 @@ function goReport(labNo){
   var locked=(typeof reportLockedClient==='function')?reportLockedClient(r):(r.status==='submitted'||r.status==='graded');
   var staffMode=!!S.asGroup, doneLock=(r.status==='done' && !staffMode && !locked);
   if(doneLock) locked=true;    /* đã bấm Hoàn thành: chỉ xem cho tới khi bấm Sửa */
+  if(staffMode) locked=true;   /* GV mở bài đang làm của nhóm: CHỈ XEM, cập nhật trực tiếp */
 
   var h=staffMode
-    ? '<div class="crumbs"><a onclick="staffBack()">Tiến độ</a> › '+esc(g.name)+' › Bài '+labNo+'</div>'
-     +'<div class="alert info">Bạn đang mở báo cáo của <b>'+esc(g.name)+'</b> với quyền giảng viên. Sửa ở đây được lưu thẳng vào bài của nhóm và hiện ngay cho các em đang mở.</div>'
-    : '<div class="crumbs"><a onclick="goLabs()">Danh sách bài</a> › Bài '+labNo+'</div>';
+    ? '<div class="backbar"><button class="back-btn" onclick="staffBack()">‹ Quay lại</button><div class="crumbs"><a onclick="staffBack()">Tiến độ nhóm</a> › '+esc(g.name)+' › Bài '+labNo+'</div></div>'
+     +'<div class="gv-live"><div><b>Đang xem báo cáo của '+esc(g.name)+'</b> · chỉ xem<br><span id="gvLiveSaved">'+(r.lastEditAt?'Lưu lần cuối '+fmtDT(r.lastEditAt):'Chưa lưu lần nào')+'</span></div>'
+     +'<div class="gv-live-r"><span class="rt-label"><span class="rt-dot"></span>Cập nhật trực tiếp</span><div id="gvLiveWho" class="gv-live-who"></div></div></div>'
+    : '<div class="backbar"><button class="back-btn" onclick="goLabs()">‹ Quay lại</button><div class="crumbs"><a onclick="goLabs()">Báo cáo</a> › Bài '+labNo+'</div></div>';
   h+='<div class="actionbar"><div>';
   h+='<div style="font-size:16px;font-weight:600;">Bài '+labNo+' — '+mod.title+'</div>';
   h+='<div class="tiny muted" style="margin-top:3px;">'+g.name+' · Sửa lần cuối: '+fmtDT(r.lastEditAt)+(r.lastEditBy?' bởi '+userName(r.lastEditBy):'')+'</div>';
   h+='</div><div class="spacer"></div>';
-  if(doneLock){h+='<span class="status done">Đã hoàn thành'+(r.doneAt?' lúc '+fmtDT(r.doneAt):'')+'</span> <button class="btn-primary" onclick="svUndone()">'+ic('edit')+'Sửa</button>';}
+  if(staffMode){h+='<span class="status '+((typeof reportPhase==='function')?reportPhase(r,g):r.status)+'" id="gvLiveStatus">'+statusLabel((typeof reportPhase==='function')?reportPhase(r,g):r.status)+'</span>';}
+  else if(doneLock){h+='<span class="status done">Đã hoàn thành'+(r.doneAt?' lúc '+fmtDT(r.doneAt):'')+'</span> <button class="btn-primary" onclick="svUndone()">'+ic('edit')+'Sửa</button>';}
   else if(locked){h+='<span class="status '+r.status+'">'+(r.status==='resubmitted'?'Đã nộp lại lúc '+fmtDT(r.resubmittedAt):r.status==='returned'?'Quá hạn nộp lại':'Đã nộp lúc '+fmtDT(r.submittedAt))+'</span> <button class="btn-ghost btn-sm" onclick="exportReportPdf(\''+g.id+'\',\''+g.course+'\','+labNo+')">Tải PDF</button>';}
   else{h+='<span id="saveState" class="tiny muted">Đang tải nội dung…</span><button class="btn-ghost" onclick="saveDraft()">'+ic('save')+'Lưu tạm</button>'
         +(staffMode?'':(r.status!=='returned'?'<button class="btn-primary sv-done-btn" onclick="svMarkDone()">'+ic('check')+'Hoàn thành</button>':''));}
   h+='</div>';
 
-  if(doneLock){
+  if(staffMode){ /* thông tin đã ở khung gv-live */ }
+  else if(doneLock){
     h+='<div class="alert ok"><b>Bài đã hoàn thành</b> (chưa nộp). Báo cáo đang ở chế độ chỉ xem. Muốn chỉnh sửa, bấm <b>Sửa</b>; bài sẽ trở lại trạng thái đang viết. Nộp cuối kỳ ở tab <b>Báo cáo</b>.</div>';
   }else if(locked){
     if(r.status==='graded'&&r.grade!=null){
@@ -1685,9 +1682,9 @@ function goReport(labNo){
          của báo cáo (GV nhập khi chấm), hiện dạng chỉ đọc cho sinh viên. */
       h+='<div id="gradeBackBox"></div>';
     }else if(r.status==='returned'){
-      h+='<div class="alert bad">Đã quá hạn nộp lại ('+fmtDT(r.returnDeadline)+'). Bài đã khoá; giảng viên sẽ chấm theo bản hiện tại.</div>';
+      h+='<div class="alert bad">Quá hạn nộp lại ('+fmtDT(r.returnDeadline)+') · bài đã khoá.</div>';
     }else{
-      h+='<div class="alert ok">Báo cáo đã nộp'+(r.status==='resubmitted'?' lại':'')+' — chỉ xem, không sửa được. Giảng viên chưa chấm bài này.</div>';
+      h+='<div class="alert ok">Đã nộp'+(r.status==='resubmitted'?' lại':'')+' · đang chờ chấm.</div>';
     }
   }
   if(typeof lcReportBanners==='function') h+=lcReportBanners(r,g,labNo,locked);
@@ -1727,40 +1724,19 @@ function goReport(labNo){
     if(typeof lcApplyRaw==='function') lcApplyRaw();
     renderGradeBackBox(r);
     if(!locked){ openReportChannel(g.id,g.course,labNo); maybeOfferLocalRestore(r); }
+    else if(staffMode) openViewerChannel(g.id,g.course,labNo);
   }).catch(function(err){
     console.error('Không tải được nội dung báo cáo:',err);
     var st=document.getElementById('saveState'); if(st) st.textContent='Không tải được nội dung cũ — kiểm tra mạng';
     if(!locked) openReportChannel(g.id,g.course,labNo);
+    else if(staffMode) openViewerChannel(g.id,g.course,labNo);
   });
 }
 
 /* Khối "trả bài" hiện cho SINH VIÊN khi bài đã chấm xong: điểm + nhận xét của
    GV. Nhận xét lấy từ chính ô info-gvnote trong nội dung báo cáo (GV nhập lúc
    chấm) — không cần thêm trường mới ở backend. */
-function renderGradeBackBox(r){
-  var box=document.getElementById('gradeBackBox');
-  if(!box) return;
-  if(!(r&&r.status==='graded'&&r.grade!=null&&gradesVisible())){ box.innerHTML=''; return; }
-  var note='';
-  if(r.data&&r.data.html&&r.data.html['info-gvnote']){
-    note=String(r.data.html['info-gvnote']).replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').trim();
-  }
-  var h='<div class="panel" style="border-color:var(--accent-line);">';
-  h+='<div class="panel-head" style="background:var(--accent-soft);"><h3 style="color:var(--accent-text);">Kết quả chấm bài</h3>';
-  h+='<span class="note">Giảng viên đã chấm — bài này không sửa được nữa</span></div>';
-  h+='<div class="panel-body" style="display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;">';
-  h+='<div style="flex:0 0 auto;text-align:center;min-width:120px;">';
-  h+='<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:4px;">Điểm bài này</div>';
-  h+='<div style="font-family:var(--display);font-size:34px;font-weight:700;color:var(--accent-text);line-height:1.1;">'+fmt20(r.grade)+'</div>';
-  h+='<div class="tiny muted">trên 20</div></div>';
-  h+='<div style="flex:1 1 100%;order:3;"><p class="hint" style="margin:0;">Năm bài thí nghiệm cộng lại thành 100 điểm báo cáo. Xem đầy đủ các cột điểm tại mục <b>Điểm của tôi</b>.</p></div>';
-  h+='<div style="flex:1 1 320px;">';
-  h+='<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:5px;">Nhận xét của giảng viên</div>';
-  h+='<div style="font-family:var(--doc);font-size:14px;line-height:1.8;white-space:pre-wrap;">'
-     +(note? note.replace(/&/g,'&amp;').replace(/</g,'&lt;') : '<span class="muted" style="font-family:var(--ui);font-size:13px;">Giảng viên không ghi nhận xét riêng cho bài này.</span>')+'</div>';
-  h+='</div></div></div>';
-  box.innerHTML=h;
-}
+/* renderGradeBackBox: chuyển sang modules/scores.js (v17) */
 
 /* -------- Bảng ký hiệu -------- */
 var PALETTE=[
@@ -1981,7 +1957,38 @@ function paintLocks(){
   });
 }
 
+/* GV xem bài đang làm: chỉ NGHE (nội dung từng ô, ai đang mở, lần lưu, trạng thái),
+   không phát gì lên, không giữ khoá ô, không hiện mình trong danh sách đang mở. */
+function openViewerChannel(gid,course,lab){
+  if(typeof firebase==='undefined'||!firebase.database) return;
+  var path='reports/'+gid+'-'+course+'-'+lab;
+  reportRef=firebase.database().ref(path+'/fields');
+  presenceRef=firebase.database().ref(path+'/presence');
+  savedRef=firebase.database().ref(path+'/savedAt');
+  reportRef.on('value',function(snap){
+    var all=snap.val()||{};
+    Object.keys(all).forEach(function(k){ var e=all[k]; if(e&&e.key) applyRemoteField(e.key,e.kind,e.value); });
+  });
+  presenceRef.on('value',function(snap){
+    var all=snap.val()||{}, names=[];
+    Object.keys(all).forEach(function(id){ var p=all[id]; if(p&&p.name&&names.indexOf(p.name)<0) names.push(p.name); });
+    var el=document.getElementById('gvLiveWho');
+    if(el) el.innerHTML=names.length?names.map(function(n){return '<span class="rt-chip"><span class="rt-pdot"></span>'+esc(n)+'</span>';}).join(''):'<span class="tiny muted">Không có ai đang mở</span>';
+  });
+  savedRef.on('value',function(snap){
+    var v=snap.val(); var el=document.getElementById('gvLiveSaved');
+    if(v&&v.at&&el) el.textContent='Lưu lần cuối '+fmtDT(v.at)+(v.name?' (bởi '+v.name+')':'');
+  });
+  var metaRef=firebase.database().ref(path+'/meta');
+  metaRef.on('value',function(snap){
+    var m=snap.val(), el=document.getElementById('gvLiveStatus'); if(!m||!m.status||!el) return;
+    el.className='status '+m.status; el.textContent=statusLabel(m.status);
+  });
+  VIEW_META_REF=metaRef;
+}
+var VIEW_META_REF=null;
 function closeReportChannel(){
+  if(VIEW_META_REF){ VIEW_META_REF.off(); VIEW_META_REF=null; }
   stopAutosave();
   if(presenceRef){ presenceRef.child(myTabId).remove(); presenceRef.off(); presenceRef=null; }
   if(reportRef){ reportRef.off(); reportRef=null; }
@@ -2048,8 +2055,8 @@ function applyRemoteField(key,kind,value){
     var el2=document.querySelector('#docRoot [data-f="'+key+'"]');
     if(el2&&el2.tagName!=='INPUT'&&document.activeElement!==el2){ el2.innerHTML=value; flashSync(el2); }
   }else if(kind==='math'){
-    var mf=mfMap[key];
     var mfEl=document.querySelector('#docRoot [data-mf="'+key+'"]');
+    var mf=mfMap[key] || (mfEl && S.asGroup ? (function(){ try{ return MQ.StaticMath(mfEl); }catch(e){ return null; } })() : null);
     if(mf&&mfEl&&!(document.activeElement&&mfEl.contains(document.activeElement))){
       try{ mf.latex(value); }catch(e){}
       flashSync(mfEl);
@@ -2278,6 +2285,7 @@ function loadDocData(d){
 }
 function saveDraft(opts){
   opts=opts||{};
+  if(S.asGroup) return Promise.resolve();     /* GV chỉ xem bài của nhóm */
   var auto=!!opts.auto;          /* tự động lưu: không toast, không khoá nút */
   var g=groupOf(myGroupId()),r=ensureReport(g.id,g.course,S.lab);
   var data=collectDocData();
@@ -2316,6 +2324,7 @@ function saveDraft(opts){
       dirty=false;
       clearLocalBackup();     /* đã lên máy chủ an toàn → bỏ bản sao cục bộ */
       if(savedRef){ try{ savedRef.set({at:r.lastEditAt, by:myTabId, name:S.user.name}); }catch(e){} }
+      rtMeta(g.id,g.course,S.lab,{status:r.status, at:r.lastEditAt, rawCount:(res.rawCount!=null?res.rawCount:r.rawCount)});
       if(e){e.textContent=(auto?'Đã tự động lưu lúc ':'Đã lưu lúc ')+fmtDT(r.lastEditAt);e.style.color='#007a52';}
       if(tId) updateToast(tId,'Đã lưu báo cáo.','success');
     })
@@ -2684,9 +2693,9 @@ var STAFF_NAV=[
   { id:'class',  name:'Lớp học', icon:SG_IC('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>'),
     items:[['schedule','Lịch học'],['attend','Điểm danh'],['groups','Nhóm & lớp']] },
   { id:'lab',    name:'Buổi thí nghiệm', icon:SG_IC('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>'),
-    items:[['progress','Tiến độ nhóm'],['raw','Số liệu thô'],['skills','Kỹ năng']] },
+    items:[['progress','Tiến độ nhóm'],['raw','Số liệu thô'],['deduct','Điểm trừ'],['skills','Kỹ năng']] },
   { id:'report', name:'Báo cáo & điểm', icon:SG_IC('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>'),
-    items:[['submissions','Bài nộp'],['grading','Chấm bài'],['personal','Điểm cá nhân'],['stats','Thống kê']] },
+    items:[['submissions','Bài nộp & chấm'],['gradebook','Bảng điểm'],['stats','Phân tích kết quả']] },
   { id:'setup',  name:'Thiết lập', icon:SG_IC('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     items:[['templates','Bài TN & học liệu'],['accounts','Tài khoản']] }
 ];
@@ -2699,6 +2708,8 @@ function goAdminGroup(id){
   goAdmin((S.adminLast&&S.adminLast[id])||g.items[0][0]);
 }
 function goAdmin(tab){
+  NAV_SEQ++;
+  if(tab!=='raw' && typeof liveUnwatch==='function') liveUnwatch('raw');
   if(tab)S.adminTab=tab;showFab(false);S.gradeCtx=null;
   if(S.asGroup){ S.asGroup=null; S.lab=null; if(typeof closeReportChannel==='function') closeReportChannel(); if(typeof stopAutosave==='function') stopAutosave(); }
   if(S.adminTab!=='progress') closeProgressChannel();  /* rời tab Tiến độ thì ngắt kênh realtime */
@@ -2708,7 +2719,7 @@ function goAdmin(tab){
     +'<h1>Xin chào, '+S.user.name+'</h1>'
     +'<p class="hsub">'+(isAdmin()?'Quản trị hệ thống':'Bảng điều khiển giảng viên')+' — Bộ môn Vật lý, EIU</p>'
     +'<div class="hmeta">'
-    +'<span class="hchip">'+ic('inbox')+'Chờ chấm: '+pending+'</span>'
+    +'<span class="hchip" style="cursor:pointer" onclick="S.subList=\'todo\';goAdmin(\'submissions\')">'+ic('inbox')+'Chờ chấm: '+pending+'</span>'
     +'<span class="hchip">'+ic('users')+'Nhóm: '+nGroups+'</span>'
     +'</div></div>';
   /* 4 nhóm chức năng, mỗi nhóm có các mục con (thay cho 12 tab phẳng) */
@@ -2725,7 +2736,7 @@ function goAdmin(tab){
   });
   h+='</div><div id="adminBody"></div>';
   setView(h);
-  ({submissions:renderSubmissions,progress:renderProgress,grading:renderGrading,personal:renderPersonal,stats:renderStats,groups:renderGroups,schedule:renderSchedule,attend:renderAttendance,raw:renderRawTab,skills:renderSkillsTab,accounts:renderAccounts,templates:renderTemplates})[S.adminTab]();
+  ({submissions:renderSubmissions,progress:renderProgress,grading:renderSubmissions,gradebook:renderGradebook,deduct:renderDeductTab,stats:renderStats,groups:renderGroups,schedule:renderSchedule,attend:renderAttendance,raw:renderRawTab,skills:renderSkillsTab,accounts:renderAccounts,templates:renderTemplates})[S.adminTab]();
 }
 
 /* ===================== QUẢN LÝ BÀI NỘP — DUYỆT THEO CẤP =====================
@@ -2763,39 +2774,7 @@ function subStatChips(st){
   return h;
 }
 
-function renderSubmissions(){
-  var h='';
-
-  /* ---- Tab môn (cấp 1) ---- */
-  h+='<div class="admin-tabs" style="margin-bottom:12px;">';
-  h+='<button class="admin-tab'+(!S.subCourse?' active':'')+'" onclick="switchSubCourse(null)">Tất cả</button>';
-  DB.courses.forEach(function(c){
-    h+='<button class="admin-tab'+(S.subCourse===c.code?' active':'')+'" onclick="switchSubCourse(\''+c.code+'\')">'+c.code+'</button>';
-  });
-  h+='</div>';
-
-  /* ---- Breadcrumb: lùi lại bất kỳ cấp nào ---- */
-  h+='<div class="crumbs"><a onclick="switchSubCourse(null)">Tất cả môn</a>';
-  if(S.subCourse) h+=' › <a onclick="switchSubCourse(\''+S.subCourse+'\')">'+S.subCourse+'</a>';
-  if(S.subClass && classOf(S.subClass)) h+=' › <a onclick="switchSubClass(\''+S.subClass+'\')">'+classOf(S.subClass).name+'</a>';
-  if(S.subGroup && groupOf(S.subGroup)) h+=' › <b>'+groupOf(S.subGroup).name+'</b>';
-  h+='</div>';
-
-  /* ---- Nút xuất PDF: luôn theo đúng phạm vi đang mở ---- */
-  var scopeNote = S.subGroup&&groupOf(S.subGroup) ? groupOf(S.subGroup).name
-                : S.subClass&&classOf(S.subClass) ? classOf(S.subClass).name
-                : S.subCourse ? S.subCourse : 'tất cả môn';
-  h+='<div class="actionbar" style="margin-bottom:4px;"><div class="spacer"></div>';
-  h+='<button id="btnExportPdfZip" class="btn-ghost btn-sm" onclick="renderSubmissionsExportPdf()">'+ic('save')+'Xuất PDF ('+scopeNote+', .zip)</button></div>';
-  h+='<p class="hint" style="text-align:right;margin-top:-6px;">Gồm các báo cáo đã nộp hoặc đã chấm trong phạm vi đang chọn.</p>';
-
-  if(!S.subCourse)      h+=subLevelCourses();
-  else if(!S.subClass)  h+=subLevelClasses();
-  else if(!S.subGroup)  h+=subLevelGroups();
-  else                  h+=subLevelLabs();
-
-  document.getElementById('adminBody').innerHTML=h;
-}
+/* renderSubmissions: chuyển sang modules/scores.js */
 
 /* --- Cấp 1: danh sách môn --- */
 function subLevelCourses(){
@@ -2840,61 +2819,10 @@ function subLevelClasses(){
 }
 
 /* --- Cấp 3: các nhóm trong 1 lớp --- */
-function subLevelGroups(){
-  var cls=classOf(S.subClass);
-  var gs=groupsOfClass(S.subClass).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
-  if(gs.length===0) return '<div class="alert warn">Lớp '+(cls?cls.name:'')+' chưa có nhóm nào.</div>';
-  var nLab=labsForCourse(S.subCourse).length;
-  var h='<div class="panel"><div class="panel-head"><h3>Nhóm — '+(cls?cls.name:'')+'</h3><span class="note">'+gs.length+' nhóm · bấm vào dòng để xem '+nLab+' bài của nhóm</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr>'
-   +'<th>Nhóm</th><th style="width:110px;">Thành viên</th><th style="width:130px;">Đã nộp</th><th>Tình trạng báo cáo</th><th style="width:150px;">Sửa gần nhất</th>'
-   +'</tr></thead><tbody>';
-  gs.forEach(function(g){
-    var st=subStats([g.id],S.subCourse);
-    var done=st.submitted+st.graded;
-    var col = done===nLab ? 'var(--green)' : done>0 ? 'var(--gold)' : 'var(--ink-soft)';
-    h+='<tr class="clickable" onclick="switchSubGroup(\''+g.id+'\')">';
-    h+='<td><b>'+g.name+'</b></td>';
-    h+='<td class="tiny">'+membersOf(g.id).length+'</td>';
-    h+='<td class="tiny"><b style="color:'+col+';">'+done+'/'+nLab+'</b></td>';
-    h+='<td>'+subStatChips(st)+'</td>';
-    h+='<td class="tiny muted">'+fmtDT(st.lastAt)+'</td></tr>';
-  });
-  h+='</tbody></table></div></div>';
-  return h;
-}
+/* subLevelGroups: chuyển sang modules/scores.js */
 
 /* --- Cấp 4: 5 bài của 1 nhóm (bảng chi tiết như trước) --- */
-function subLevelLabs(){
-  var g=groupOf(S.subGroup);
-  if(!g) return '<div class="alert warn">Không tìm thấy nhóm.</div>';
-  var ms=membersOf(g.id);
-  var labs=labsForCourse(g.course);
-  var h='';
-  h+='<div class="panel"><div class="panel-head"><h3>'+g.name+' — '+g.course+'</h3>';
-  h+='<span class="note">'+esc(groupTimeText(g))+' · Thành viên: '+(ms.length?ms.map(function(m){return m.name;}).join(', '):'chưa có')+'</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr>'
-   +'<th style="width:60px;">Bài</th><th>Tên bài thí nghiệm</th><th style="width:130px;">Tình trạng</th><th style="width:110px;">Tên trong BC</th>'
-   +'<th style="width:150px;">Sửa lần cuối</th><th style="width:150px;">Thời gian nộp</th><th style="width:90px;">Điểm</th>'
-   +'</tr></thead><tbody>';
-  labs.forEach(function(l){
-    var r=ensureReport(g.id,g.course,l.no);
-    var mod=getLabModule(g.course,l.no);
-    var mc=checkMembers(r);
-    h+='<tr class="clickable" onclick="showSubDetail(\''+g.id+'\',\''+g.course+'\','+l.no+')">';
-    h+='<td><b>'+l.no+'</b></td>';
-    h+='<td>'+(mod?mod.title:l.title)+'</td>';
-    var ph=(typeof reportPhase==='function')?reportPhase(r,g):r.status;
-    h+='<td><span class="status '+ph+'">'+statusLabel(ph)+'</span>'+(r.status==='returned'&&r.returnDeadline?'<div class="tiny" style="color:#c62828;margin-top:3px;">hạn '+fmtDT(r.returnDeadline)+'</div>':'')+'</td>';
-    h+='<td class="tiny">'+(mc.listed.length===0?'<span class="muted">—</span>'
-      :'<span style="color:'+(mc.missing.length>0?'var(--red)':'var(--green)')+';">'+mc.credited.length+'/'+ms.length+'</span>')+'</td>';
-    h+='<td class="tiny muted">'+fmtDT(r.lastEditAt)+'<br>'+(r.lastEditBy?userName(r.lastEditBy):'—')+'</td>';
-    h+='<td class="tiny muted">'+fmtDT(r.submittedAt)+'</td>';
-    h+='<td>'+(r.grade!=null?'<b>'+String(r.grade).replace('.',',')+'</b>/100 '+bandChip(r.grade):'<span class="tiny muted">—</span>')+'</td></tr>';
-  });
-  h+='</tbody></table></div></div>';
-  return h;
-}
+/* subLevelLabs: chuyển sang modules/scores.js */
 /* ===================== TAB TIẾN ĐỘ (REALTIME) =====================
    Theo dõi các nhóm ĐANG LÀM nhưng CHƯA NỘP. Dữ liệu lấy trực tiếp từ Firebase
    Realtime Database — cùng kho mà sinh viên ghi vào khi gõ, nên số liệu cập
@@ -2947,24 +2875,75 @@ function progOnline(gid,course,lab){
   });
   return names;
 }
+/* =====================================================================
+   KÊNH TRỰC TIẾP CHO TAB TIẾN ĐỘ (v15.1)
+   Trước đây GV nghe cả nhánh 'reports' (kéo toàn bộ nội dung mọi báo cáo, và
+   vẽ lại sau mỗi phím gõ của bất kỳ ai). Nay chỉ nghe 2 nút nhỏ của các bài
+   đang hiển thị: presence (ai đang mở) và meta (trạng thái, lần lưu cuối do
+   máy SV phát lên ngay sau khi lưu / Hoàn thành / Sửa / Nộp).
+   ===================================================================== */
+var PROG_WATCH={}, PROG_ERR='', PROG_CONN=null, progConnRef=null, progRenderT=null;
 function openProgressChannel(){
-  if(progRef) return;
-  progRef=firebase.database().ref('reports');
-  progRef.on('value',function(snap){
-    PROG_SNAP=snap.val()||{};
-    if(S.adminTab==='progress') renderProgressBody();
+  if(progRef || typeof firebase==='undefined' || !firebase.database) return;
+  progRef=true;
+  progConnRef=firebase.database().ref('.info/connected');
+  progConnRef.on('value',function(sn){ PROG_CONN=!!sn.val(); progLiveBadge(); });
+}
+function progWatch(keys){
+  if(!progRef || typeof firebase==='undefined') return;
+  var want={}; keys.forEach(function(k){ want[k]=1; });
+  Object.keys(PROG_WATCH).forEach(function(k){ if(!want[k]){ PROG_WATCH[k].forEach(function(r){ r.off(); }); delete PROG_WATCH[k]; } });
+  keys.forEach(function(k){
+    if(PROG_WATCH[k]) return;
+    var base=firebase.database().ref('reports/'+k), refs=[base.child('presence'), base.child('meta')];
+    PROG_WATCH[k]=refs;
+    refs.forEach(function(ref,i){
+      ref.on('value',function(sn){
+        PROG_SNAP[k]=PROG_SNAP[k]||{};
+        PROG_SNAP[k][i?'meta':'presence']=sn.val();
+        progRerender();
+      },function(err){ PROG_ERR=(err&&err.code)||'error'; progLiveBadge(); });
+    });
   });
 }
+function progRerender(){
+  if(progRenderT) return;
+  progRenderT=setTimeout(function(){ progRenderT=null; if(S.adminTab==='progress' && !S.asGroup) renderProgressBody(true); },250);
+}
+function progLiveBadge(){
+  var el=document.getElementById('progLive'); if(!el) return;
+  if(PROG_ERR) el.innerHTML='<span class="rt-dot" style="background:#c62828"></span>Firebase từ chối đọc dữ liệu ('+esc(PROG_ERR)+') — kiểm tra Rules trong Firebase Console';
+  else if(PROG_CONN===false) el.innerHTML='<span class="rt-dot" style="background:#ef6c00"></span>Mất kết nối trực tiếp — đang thử lại…';
+  else el.innerHTML='<span class="rt-dot"></span>Đang cập nhật trực tiếp';
+}
+/* Gộp trạng thái mới nhất từ Firebase vào dữ liệu đã tải (không cần bấm Tải lại). */
+function progApplyMeta(gid,course,lab){
+  var n=PROG_SNAP[gid+'-'+course+'-'+lab], m=n&&n.meta; if(!m) return;
+  var r=ensureReport(gid,course,lab);
+  if(m.at && (!r.lastEditAt || new Date(m.at)>=new Date(r.lastEditAt))){
+    if(m.status) r.status=m.status;
+    r.lastEditAt=m.at; if(m.byId) r.lastEditBy=m.byId;
+    if(m.rawCount!=null) r.rawCount=m.rawCount;
+    if(m.status==='done') r.doneAt=m.at;
+  }
+}
+/* Máy SV phát trạng thái lên Firebase sau khi lưu / đổi trạng thái. */
+function rtMeta(gid,course,lab,obj){
+  if(typeof firebase==='undefined'||!firebase.database) return;
+  try{ firebase.database().ref('reports/'+gid+'-'+course+'-'+lab+'/meta').set(Object.assign({at:new Date().toISOString(), byId:S.user&&S.user.id||'', by:S.user&&S.user.name||''},obj)); }catch(e){}
+}
 function closeProgressChannel(){
-  if(progRef){ progRef.off(); progRef=null; }
-  PROG_SNAP={};
+  Object.keys(PROG_WATCH).forEach(function(k){ PROG_WATCH[k].forEach(function(r){ r.off(); }); });
+  PROG_WATCH={};
+  if(progConnRef){ progConnRef.off(); progConnRef=null; }
+  progRef=null; PROG_SNAP={}; PROG_ERR='';
 }
 function switchProgCourse(code){ S.progCourse=code; S.progClass=null; renderProgress(); }
 function switchProgClass(cid){ S.progClass=cid||null; renderProgressBody(); }
 
 function renderProgress(){
   openProgressChannel();
-  var h='<div class="alert info">Hành trình từng bài của mỗi nhóm: <b>Thí nghiệm → Số liệu → Hoàn thành</b>. Cập nhật theo thời gian thực; bấm vào một bài để mở báo cáo của nhóm.</div>';
+  var h='';
   h+='<div class="admin-tabs" style="margin-bottom:12px;">';
   h+='<button class="admin-tab'+(!S.progCourse?' active':'')+'" onclick="switchProgCourse(null)">Tất cả</button>';
   DB.courses.forEach(function(c){
@@ -2980,14 +2959,15 @@ function renderProgress(){
     h+='</select>';
   }
   h+='<div class="spacer"></div>';
-  h+='<span class="rt-label"><span class="rt-dot"></span>Đang cập nhật trực tiếp</span>';
+  h+='<span class="rt-label" id="progLive"><span class="rt-dot"></span>Đang kết nối trực tiếp…</span>';
   h+='</div>';
   h+='<div id="progBody"></div>';
   document.getElementById('adminBody').innerHTML=h;
   renderProgressBody();
+  progLiveBadge();
 }
 
-function renderProgressBody(){
+function renderProgressBody(fromLive){
   var box=document.getElementById('progBody'); if(!box) return;
   var gs=DB.groups.filter(function(g){
     if(S.progCourse && g.course!==S.progCourse) return false;
@@ -2995,8 +2975,12 @@ function renderProgressBody(){
     return true;
   }).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
 
-  if(gs.length===0){ box.innerHTML='<div class="alert warn">Không có nhóm nào khớp bộ lọc.</div>'; return; }
+  if(gs.length===0){ box.innerHTML='<div class="alert warn">Không có nhóm nào khớp bộ lọc.</div>'; progWatch([]); return; }
+  var keys=[]; gs.forEach(function(g){ labsForCourse(g.course).forEach(function(l){ keys.push(g.id+'-'+g.course+'-'+l.no); progApplyMeta(g.id,g.course,l.no); }); });
+  var y=window.scrollY;
   box.innerHTML=progJourneyBody(gs);
+  if(fromLive) window.scrollTo(0,y);
+  progWatch(keys);
 }
 
 function showSubDetail(gid,course,lab){
@@ -3052,105 +3036,11 @@ function unlockReport(gid,course,lab){
   });
 }
 
-function switchGradeCourse(code){ S.subCourse=code; S.subClass=null; renderGrading(); }
-function switchGradeClass(cid){ S.subClass=cid||null; renderGrading(); }
-function switchGradeStatus(st){ S.gradeStatusFilter=st; renderGrading(); }
+/* switchGradeCourse: chuyển sang modules/scores.js */
+/* switchGradeClass: chuyển sang modules/scores.js */
+/* switchGradeStatus: chuyển sang modules/scores.js */
 
-function renderGrading(){
-  if(!S.gradeStatusFilter) S.gradeStatusFilter='submitted';
-  var h='<div class="alert info">Chấm theo <b>Rubric [1]</b> của đề cương, thang 100. Mỗi báo cáo chấm hai tiêu chí mức nhóm: thao tác &amp; xử lý số liệu (50%) và kết quả &amp; kết luận (20%). Hai tiêu chí còn lại chấm theo từng sinh viên tại tab <b>Chấm cá nhân</b>.</div>';
-
-  /* ---- Lọc theo môn (tab) + lớp (dropdown) — đồng bộ với tab Quản lý bài nộp ---- */
-  h+='<div class="admin-tabs" style="margin-bottom:12px;">';
-  h+='<button class="admin-tab'+(!S.subCourse?' active':'')+'" onclick="switchGradeCourse(null)">Tất cả</button>';
-  DB.courses.forEach(function(c){
-    h+='<button class="admin-tab'+(S.subCourse===c.code?' active':'')+'" onclick="switchGradeCourse(\''+c.code+'\')">'+c.code+'</button>';
-  });
-  h+='</div>';
-
-  var classOptions=[];
-  h+='<div class="actionbar" style="margin-bottom:16px;flex-wrap:wrap;">';
-  if(S.subCourse){
-    classOptions=DB.classes.filter(function(c){return c.course===S.subCourse;});
-    h+='<select onchange="switchGradeClass(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
-    h+='<option value="">Tất cả lớp ('+S.subCourse+')</option>';
-    classOptions.forEach(function(c){ h+='<option value="'+c.id+'"'+(S.subClass===c.id?' selected':'')+'>'+c.name+'</option>'; });
-    h+='</select>';
-  }
-  h+='<select onchange="switchGradeStatus(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
-  h+='<option value="submitted"'+(S.gradeStatusFilter==='submitted'?' selected':'')+'>Chưa chấm</option>';
-  h+='<option value="graded"'+(S.gradeStatusFilter==='graded'?' selected':'')+'>Đã chấm</option>';
-  h+='<option value="all"'+(S.gradeStatusFilter==='all'?' selected':'')+'>Tất cả</option>';
-  h+='</select>';
-  h+='<div class="spacer"></div>';
-  h+='<button class="btn-ghost btn-sm" id="btnDupScan" onclick="runDupScan()">Quét nhóm trùng số liệu</button>';
-  h+='<button class="btn-ghost btn-sm" onclick="exportGradesExcel()">Xuất bảng điểm (Excel)</button>';
-  h+='</div>';
-  h+='<div id="dupBox"></div>';
-  if(S.subCourse && classOptions.length===0){
-    h+='<div class="alert warn">Môn '+S.subCourse+' chưa có lớp nào. Tạo lớp ở tab "Quản lý nhóm" trước.</div>';
-  }
-
-  var subs=DB.reports.filter(function(r){
-    if(!isInGrading(r.status)) return false;
-    if(S.gradeStatusFilter==='submitted' && !isPending(r.status)) return false;
-    if(S.gradeStatusFilter==='graded' && r.status!=='graded') return false;
-    if(S.subCourse && r.course!==S.subCourse) return false;
-    if(S.subClass){ var g=groupOf(r.groupId); if(!g||g.classId!==S.subClass) return false; }
-    return true;
-  }).sort(function(a,b){return (a.groupId+a.lab).localeCompare(b.groupId+b.lab);});
-
-  h+='<div class="panel"><div class="panel-head"><h3>Báo cáo</h3><span class="note">'+subs.length+' báo cáo khớp bộ lọc</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Môn</th><th>Bài</th><th>Nhóm</th><th>Nộp lúc</th><th style="width:170px;">Điểm /100</th><th style="width:130px;"></th></tr></thead><tbody>';
-  if(subs.length===0)h+='<tr><td colspan="6" class="muted" style="padding:20px;text-align:center;">Không có báo cáo nào khớp bộ lọc.</td></tr>';
-  var stripe=0, prevGroup=null;
-  subs.forEach(function(r){
-    if(r.groupId!==prevGroup){ stripe=1-stripe; prevGroup=r.groupId; }
-    var rowBg=stripe? ' style="background:var(--surface);"' : '';
-    var g=groupOf(r.groupId);
-    h+='<tr'+rowBg+'><td>'+r.course+'</td><td>Bài '+r.lab+'</td><td>'+(g?g.name:r.groupId)+'</td>';
-    h+='<td class="tiny muted">'+(r.status==='resubmitted'?'<span class="status resubmitted">Nộp lại sau chỉnh sửa</span><div>'+fmtDT(r.resubmittedAt)+'</div>'
-      :r.status==='returned'?'<span class="status returned">Yêu cầu chỉnh sửa</span><div>hạn '+fmtDT(r.returnDeadline)+'</div>':fmtDT(r.submittedAt))+'</td>';
-    h+='<td>'+(r.grade!=null?'<b>'+r.grade+'</b>':'<span class="muted tiny">chưa chấm'+(r.prevGrade!=null?' (lần 1: '+r.prevGrade+')':'')+'</span>')+'</td>';
-    h+='<td><button class="btn-ghost btn-sm" onclick="openGradeView(\''+r.groupId+'\',\''+r.course+'\','+r.lab+')">Mở chấm</button></td></tr>';
-  });
-  h+='</tbody></table></div></div>';
-
-  /* Bảng tổng điểm theo nhóm — lọc theo đúng môn/lớp đang chọn ở trên */
-  var groupsForTotal=DB.groups.filter(function(g){
-    if(S.subCourse && g.course!==S.subCourse) return false;
-    if(S.subClass && g.classId!==S.subClass) return false;
-    return true;
-  }).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
-
-  h+='<div class="panel"><div class="panel-head"><h3>Tổng điểm theo nhóm</h3>';
-  h+='<span class="note">'+(S.subCourse?S.subCourse+(S.subClass&&classOf(S.subClass)?' · '+classOf(S.subClass).name:''):'tất cả môn')+' · trung bình các bài đã chấm, thang 100</span>';
-  h+='</div>';
-  h+='<div class="panel-body flush"><div class="tscroll"><table class="list" style="min-width:720px;"><thead><tr><th>Nhóm</th><th>Môn</th>';
-  /* Trước đây cột cố định "Bài 1..5" nên PHYS102 (bài 6-10) và PHYS103 (bài
-     9-13) luôn hiện trống. Nay lấy đúng số hiệu bài của từng môn. */
-  var headNos = S.subCourse ? labsForCourse(S.subCourse).map(function(l){return l.no;}) : [1,2,3,4,5];
-  headNos.forEach(function(no){ h+='<th style="width:76px;">Bài '+(S.subCourse?no:'thứ '+no)+'</th>'; });
-  h+='<th style="width:150px;">Trung bình /100</th></tr></thead><tbody>';
-  if(groupsForTotal.length===0)h+='<tr><td colspan="'+(headNos.length+3)+'" class="muted tiny" style="text-align:center;padding:20px;">Không có nhóm nào khớp bộ lọc.</td></tr>';
-  groupsForTotal.forEach(function(g){
-    var vals=[];
-    var nos = labsForCourse(g.course).map(function(l){return l.no;});
-    h+='<tr><td><b>'+g.name+'</b></td><td class="tiny muted">'+g.course+'</td>';
-    for(var i=0;i<headNos.length;i++){
-      var no = nos[i];
-      var r = no!=null ? reportOf(g.id,g.course,no) : null;
-      var v=(r&&r.grade!=null)?parseFloat(r.grade):null;
-      if(v!=null) vals.push(v);
-      h+='<td class="tiny">'+(v!=null?String(v).replace('.',','):'<span class="muted">—</span>')+'</td>';
-    }
-    var avg = vals.length ? Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length*10)/10 : null;
-    h+='<td>'+(avg!=null?'<b>'+String(avg).replace('.',',')+'</b> '+bandChip(avg):'<span class="muted tiny">—</span>')+'</td></tr>';
-  });
-  h+='</tbody></table></div></div></div>';
-  h+='<p class="hint">Điểm theo báo cáo của nhóm. Điểm học phần của từng sinh viên còn gồm hai tiêu chí cá nhân tại tab <b>Chấm cá nhân</b>.</p>';
-  document.getElementById('adminBody').innerHTML=h;
-}
+/* renderGrading: chuyển sang modules/scores.js (v17) */
 
 /* ============ PHÁT HIỆN NHÓM TRÙNG SỐ LIỆU ============
    Nhiều nhóm cùng làm 1 bài trên cùng bộ thiết bị, nên số liệu GẦN giống nhau
@@ -3239,7 +3129,6 @@ function runDupScan(){
         });
         h+='</tbody></table></div></div>';
       }
-      h+='<p class="hint">Chỉ đối chiếu các ô số giữa những nhóm cùng môn, cùng bài, cùng lớp. Bỏ qua cặp có dưới '+DUP_MIN_FIELDS+' ô chung.</p>';
       box.innerHTML=h;
       if(btn) btn.disabled=false;
     })
@@ -3253,49 +3142,7 @@ function runDupScan(){
 /* ---- Xuất bảng điểm ra Excel (để nhập lên hệ thống của trường) ----
    Điểm mỗi sinh viên = điểm nhóm của bài đó, NHƯNG chỉ tính nếu tên sinh viên
    có trong báo cáo (đúng quy ước: không ghi tên = không có điểm bài đó). */
-function exportGradesExcel(){
-  var tId=showToast('Đang tổng hợp điểm để xuất file…','loading');
-  var graded=DB.reports.filter(function(r){return r.status==='graded';});
-  Promise.all(graded.map(function(r){ return ensureReportData(r.groupId,r.course,r.lab); }))
-    .then(function(){
-      var students=DB.users.filter(function(u){return u.role==='student';})
-        .slice().sort(function(a,b){return a.id.localeCompare(b.id);});
-
-      var header=['Tài khoản','Họ tên','Lớp','Nhóm','Bài 1','Bài 2','Bài 3','Bài 4','Bài 5','Tổng /100'];
-      var rows=[header];
-
-      students.forEach(function(u){
-        var g=groupOf(u.groupId);
-        var cls=g?classOf(g.classId):null;
-        var scores=[1,2,3,4,5].map(function(labNo){
-          if(!g) return '';
-          var r=reportOf(g.id,g.course,labNo);
-          if(!r||r.grade==null||r.grade==='') return '';
-          var mc=checkMembers(r);
-          var credited=mc.credited.some(function(x){return x.id===u.id;});
-          return credited?Number(r.grade):0;
-        });
-        var hasAnyGrade=scores.some(function(s){return typeof s==='number';});
-        var total=hasAnyGrade?scores.reduce(function(a,b){return a+(typeof b==='number'?b:0);},0):'';
-        rows.push([u.id,u.name,cls?cls.name:'',g?g.name:''].concat(scores).concat([total]));
-      });
-
-      var ws=XLSX.utils.aoa_to_sheet(rows);
-      ws['!cols']=[{wch:16},{wch:26},{wch:16},{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:10}];
-      var wb=XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb,ws,'Bảng điểm');
-
-      var p=function(n){return n<10?'0'+n:''+n;};
-      var d=new Date();
-      var filename='BangDiem_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.xlsx';
-      XLSX.writeFile(wb,filename);
-      updateToast(tId,'Đã xuất file '+filename,'success');
-    })
-    .catch(function(err){
-      updateToast(tId,'Xuất file thất bại — kiểm tra mạng và thử lại.','error');
-      console.error(err);
-    });
-}
+/* exportGradesExcel: chuyển sang modules/scores.js (v17) */
 
 /* ---- Màn hình chấm: xem toàn bộ báo cáo + đối chiếu ---- */
 function openGradeView(gid,course,lab){
@@ -3315,73 +3162,7 @@ function openGradeView(gid,course,lab){
     console.error(err, err&&err.gasBody);
   });
 }
-function renderGradeView(gid,course,lab,mod){
-  var r=reportOf(gid,course,lab),g=groupOf(gid),ms=membersOf(gid),mc=checkMembers(r);
-
-  var h='<div class="crumbs"><a onclick="goAdmin(\'grading\')">Chấm bài</a> › '+course+' Bài '+lab+' › '+g.name+'</div>';
-  h+='<div class="actionbar"><div>';
-  h+='<div style="font-size:16px;font-weight:600;">Chấm bài — '+g.name+' · Bài '+lab+'</div>';
-  h+='<div class="tiny muted" style="margin-top:3px;">Nộp lúc '+fmtDT(r.submittedAt)+' · Sửa cuối bởi '+(r.lastEditBy?userName(r.lastEditBy):'—')+'</div>';
-  h+='</div><div class="spacer"></div>';
-  h+='<button class="btn-ghost" onclick="exportReportPdf(\''+gid+'\',\''+course+'\','+lab+')">Tải PDF</button>';
-  h+='<button class="btn-ghost" onclick="goAdmin(\'grading\')">Quay lại danh sách</button></div>';
-
-  h+='<div class="panel"><div class="panel-body" style="padding:12px 16px;">';
-  h+='<div style="font-size:12px;color:#565f68;margin-bottom:8px;">Thành viên được tính điểm bài này</div>';
-  h+='<table class="list" style="border:1px solid #e6ebef;"><thead><tr><th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:150px;">Tên trong báo cáo</th></tr></thead><tbody>';
-  ms.forEach(function(m){
-    var ok=mc.credited.some(function(x){return x.id===m.id;});
-    h+='<tr><td class="tiny">'+m.id+'</td><td>'+m.name+'</td>';
-    h+='<td>'+(ok?'<span class="status graded">Có — tính điểm</span>':'<span class="status" style="background:#fdecec;color:#c62828;border-color:#f0b3ae;">Không — 0 điểm</span>')+'</td></tr>';
-  });
-  h+='</tbody></table>';
-  if(mc.unknown.length>0)h+='<div class="alert warn" style="margin:10px 0 0;"><b>Tên lạ trong báo cáo:</b> '+mc.unknown.join(', ')+'</div>';
-  h+='<div id="contribBox"></div>';
-  h+='</div></div>';
-  h+='<div id="refBox"></div>';
-
-  h+='<div class="alert info">Ô <b>Hệ thống tính</b> là giá trị tính lại từ bảng số liệu của sinh viên, dùng để đối chiếu với kết quả các em ghi.</div>';
-  h+='<div id="docRoot">'+mod.buildDoc('grade')+'</div>';
-  warnIfUnbalanced(mod, course, lab);
-
-  /* Thanh chấm: 2 tiêu chí mức báo cáo theo Rubric [1], thang 100.
-     Hai tiêu chí còn lại (chuyên cần, chuẩn bị lý thuyết) chấm theo từng sinh
-     viên ở tab "Chấm cá nhân", không chấm ở đây. */
-  h+='<div class="gradebar">';
-  RUBRIC.forEach(function(c){
-    if(c.level!=='report') return;
-    var v=rubricVal(r,c.key);
-    h+='<div class="gfield" style="max-width:230px;">';
-    h+='<label title="'+c.desc.join(' | ')+'">'+c.label+' <b>('+c.weight+'%)</b> · '+c.clo+'</label>';
-    h+='<input id="g-'+c.key+'" class="score-in" value="'+(v!=null?v:'')+'" placeholder="0 – 100" oninput="updateGradePreview()">';
-    h+='<div class="tiny muted" style="margin-top:3px;">'+c.from+'</div>';
-    h+='</div>';
-  });
-  h+='<div class="gfield" style="min-width:160px;"><label>Điểm báo cáo</label>';
-  h+='<div id="gPreview" style="font-family:var(--display);font-size:22px;font-weight:700;line-height:1.3;">—</div>';
-  h+='<div id="gPreviewBand" class="tiny"></div></div>';
-  h+='<div style="flex:1 1 260px;"><label style="display:block;font-size:11px;color:var(--ink-soft);margin-bottom:4px;">Nhận xét (hiện trong ô "Nhận xét của GV" ở báo cáo)</label>';
-  h+='<textarea id="gNote" class="note-in"></textarea></div>';
-  h+='<div class="gfield"><span id="gSaveState" class="tiny muted" style="display:block;margin-bottom:4px;"></span><button class="btn-primary" onclick="saveGradeInline()">'+ic('save')+'Lưu điểm &amp; nhận xét</button></div>';
-  h+='</div>';
-  h+='<p class="hint">Hai tiêu chí chấm trên <b>thang 100</b>; hai tiêu chí cùng 100 thì điểm báo cáo đạt tối đa. '
-   +'Tỉ lệ 50% và 20% là trọng số trong điểm học phần, không phải trần điểm. '
-   +'Sinh viên xem điểm trên <b>thang 20</b> — năm bài cộng lại thành 100 điểm báo cáo.<br>'
-   +'Giỏi 80–100 · Khá 65–79,9 · Đạt 50–64,9 · Chưa đạt dưới 50. Đưa chuột vào tên tiêu chí để xem mô tả từng mức.</p>';
-
-  setView(h,true);
-  initDoc(true,true);
-  if(r.data)loadDocData(r.data);
-  fillCalcBoxes(r.data,mod);
-  loadContributions(gid,course,lab,ms);
-  renderRefCompare(course,lab,r.data);
-  updateGradePreview();   /* hiện ngay điểm bài từ 2 ô đã chấm trước đó */
-  if(mod.afterRender){ try{ mod.afterRender('grade'); }catch(e){ console.error('afterRender lỗi:',e); } }
-  var nt=document.getElementById('gNote');
-  var gv=document.querySelector('#docRoot [data-f="info-gvnote"]');
-  if(nt&&gv)nt.value=gv.innerText||'';
-  if(nt&&gv)nt.addEventListener('input',function(){gv.innerHTML=nt.value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');});
-}
+/* renderGradeView: chuyển sang modules/scores.js (v17) */
 /* Báo ngay trong console khi HTML của một module bài không cân thẻ. Lỗi này
    không làm vỡ giao diện nên rất khó thấy, nhưng nó kéo mọi thứ đứng sau vào
    trong #docRoot và làm hỏng chế độ chấm. */
@@ -3459,7 +3240,6 @@ function renderRefCompare(course,lab,data){
     h+='<div><span class="tiny muted">Giá trị chuẩn</span><br><b style="font-size:17px;">'+std+'</b> <span class="tiny muted">'+(ref.unit||'')+'</span></div>';
     h+='<div><span class="tiny muted">Lệch</span><br><b style="font-size:17px;color:'+col+';">'+(isFinite(pct)?pct.toFixed(1)+'%':'—')+'</b></div>';
     h+='</div>';
-    h+='<p class="hint" style="margin:8px 0 0;">Giá trị tham khảo; độ lệch lớn có thể do sai số thiết bị.</p>';
   }
   h+='</div></div>';
   box.innerHTML=h;
@@ -3510,7 +3290,7 @@ function renderContribTable(rows, ms, chotLuc){
   h+='</div>';
 
   if(total===0)
-    return h+'<div class="alert warn" style="margin:0;">Chưa ghi nhận dấu vết đóng góp. Báo cáo có thể được thực hiện trước khi bật tính năng, hoặc cả nhóm dùng chung một tài khoản.</div>';
+    return h+'<div class="alert warn" style="margin:0;">Chưa ghi nhận dấu vết đóng góp.</div>';
 
   h+='<table class="list" style="border:1px solid var(--line-soft);"><thead><tr><th>Thành viên</th>'
    +'<th style="width:110px;">Số ô đã nhập</th><th style="width:150px;">Tỉ lệ</th><th style="width:150px;">Lần cuối</th></tr></thead><tbody>';
@@ -3529,232 +3309,27 @@ function renderContribTable(rows, ms, chotLuc){
       +'<td class="tiny muted">—</td><td class="tiny muted">'+(x.lastAt?fmtDT(new Date(x.lastAt)):'—')+'</td></tr>';
   });
   h+='</tbody></table>';
-  h+='<p class="hint" style="margin:8px 0 0;">Chỉ đếm số ô đã nhập, không lưu nội dung. Giá trị tham khảo: thành viên có thể đóng góp bằng đo đạc hoặc tính toán mà không nhập liệu.</p>';
   return h;
 }
 
 /* Hiện điểm bài ngay khi gõ, để GV thấy luôn 2 tiêu chí quy ra bao nhiêu */
-function updateGradePreview(){
-  var box=document.getElementById('gPreview'); if(!box) return;
-  var tmp={};
-  RUBRIC.forEach(function(c){
-    if(c.level!=='report') return;
-    var el=document.getElementById('g-'+c.key);
-    var v=el? el.value.trim() : '';
-    var n=v===''?null:Number(String(v).replace(',','.'));
-    if(c.key==='skills') tmp.scSkills=(n!=null&&isFinite(n))?n:null;
-    else tmp.scResults=(n!=null&&isFinite(n))?n:null;
-  });
-  var sc=reportRubricScore(tmp);
-  box.innerHTML = sc==null ? '—'
-    : fmt20(sc)+'<span class="tiny muted" style="font-weight:400;">/20</span>'
-      +'<div class="tiny muted" style="font-weight:400;">'+String(sc).replace('.',',')+'/100</div>';
-  var b=bandOf(sc);
-  var bd=document.getElementById('gPreviewBand');
-  if(bd){ bd.innerHTML = b? '<span style="color:'+b.color+';font-weight:600;">'+b.label+'</span>' : '<span class="muted">chưa chấm</span>'; }
-  if(b) box.style.color=b.color; else box.style.color='var(--ink-soft)';
-}
+/* updateGradePreview: chuyển sang modules/scores.js (v17) */
 
-function saveGradeInline(){
-  var c=S.gradeCtx;if(!c)return;
-  var r=reportOf(c.gid,c.course,c.lab);
-
-  /* Đọc 2 ô tiêu chí, kiểm tra từng ô rồi mới lưu */
-  var vals={}, bad=null;
-  RUBRIC.forEach(function(cr){
-    if(cr.level!=='report') return;
-    var el=document.getElementById('g-'+cr.key);
-    var raw=el? el.value.trim() : '';
-    if(raw===''){ vals[cr.key]=''; return; }
-    var n=Number(raw.replace(',','.'));
-    if(isNaN(n)||n<0||n>100){ bad=cr.label; return; }
-    vals[cr.key]=n;
-  });
-  if(bad){ alert('Điểm tiêu chí "'+bad+'" phải nằm trong khoảng 0 – 100.'); return; }
-
-  var tmp={scSkills: vals.skills===''?null:vals.skills, scResults: vals.results===''?null:vals.results};
-  var sc=reportRubricScore(tmp);
-  var note=document.getElementById('gNote').value;
-  if(!r.data)r.data={fields:{},math:{},html:{}};
-  if(!r.data.html)r.data.html={};
-  r.data.html['info-gvnote']=note.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
-
-  var grade = sc==null?'':sc;
-  var st=document.getElementById('gSaveState');
-  var btn=document.querySelector('.gradebar .btn-primary');
-  if(st) st.textContent='Đang lưu…';
-  if(btn) btn.disabled=true;
-  var tId=showToast('Đang lưu điểm…','loading');
-
-  gasPost('saveGrade',{groupId:c.gid, course:c.course, lab:c.lab, grade:grade,
-                       scSkills:vals.skills, scResults:vals.results,
-                       dataJSON:JSON.stringify(r.data)})
-    .then(function(res){
-      if(btn) btn.disabled=false;
-      if(!res||!res.ok){ if(st) st.textContent='Lưu thất bại — thử lại'; updateToast(tId,'Lưu điểm thất bại — thử lại.','error'); return; }
-      r.grade = sc;
-      r.scSkills  = vals.skills===''?null:vals.skills;
-      r.scResults = vals.results===''?null:vals.results;
-      if(sc!=null) r.status='graded';
-      updateToast(tId,'Đã lưu điểm.','success');
-      goAdmin('grading');
-    })
-    .catch(function(err){
-      if(btn) btn.disabled=false;
-      if(st) st.textContent='Không kết nối được máy chủ';
-      updateToast(tId,'Không kết nối được máy chủ.','error');
-      console.error(err);
-    });
-}
+/* saveGradeInline: chuyển sang modules/scores.js (v17) */
 
 /* ===================== TAB THỐNG KÊ =====================
    Ba câu hỏi GV hay cần trả lời cuối kỳ: lớp nộp tới đâu, bài nào nhóm làm
    kém nhất, điểm phân bố ra sao. Tất cả tính từ DB.reports đang có sẵn trong
    phiên, không gọi thêm backend. */
 var statsChart=null;
-function switchStatsCourse(code){ S.subCourse=code; S.subClass=null; renderStats(); }
-function switchStatsClass(cid){ S.subClass=cid||null; renderStats(); }
+/* switchStatsCourse: chuyển sang modules/analytics.js */
+/* switchStatsClass: chuyển sang modules/analytics.js */
 
 /* Một thanh lọc duy nhất cho cả tab: môn → lớp → sinh viên, kèm ngưỡng đạt và
    nút xuất báo cáo. Mọi bảng bên dưới đều chạy theo phạm vi chọn ở đây. */
-function statsFilterBar(){
-  var h='<div class="admin-tabs" style="margin-bottom:12px;">';
-  h+='<button class="admin-tab'+(!S.subCourse?' active':'')+'" onclick="switchStatsCourse(null)">Tất cả môn</button>';
-  DB.courses.forEach(function(c){
-    h+='<button class="admin-tab'+(S.subCourse===c.code?' active':'')+'" onclick="switchStatsCourse(\''+c.code+'\')">'+c.code+'</button>';
-  });
-  h+='</div>';
+/* statsFilterBar: chuyển sang modules/analytics.js */
 
-  var selStyle='padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;background:var(--paper);color:var(--ink);';
-  h+='<div class="actionbar" style="margin-bottom:8px;flex-wrap:wrap;gap:10px;">';
-  if(S.subCourse){
-    h+='<select onchange="switchStatsClass(this.value)" style="'+selStyle+'">';
-    h+='<option value="">Tất cả lớp '+S.subCourse+'</option>';
-    DB.classes.filter(function(c){return c.course===S.subCourse;}).forEach(function(c){
-      h+='<option value="'+c.id+'"'+(S.subClass===c.id?' selected':'')+'>'+esc(c.name)+'</option>';
-    });
-    h+='</select>';
-  }
-  h+='<input id="statQ" class="score-in" style="width:300px;text-align:left;font-weight:400;" '
-   +'placeholder="Tìm theo MSSV hoặc tên sinh viên" value="'+esc(S.statQ||'')+'" oninput="statLookup(this.value)">';
-  h+='<div class="spacer"></div>';
-  h+='<label class="tiny" style="color:var(--ink-soft);">Ngưỡng đạt CLO</label>';
-  h+='<input id="cloTh" class="score-in" style="width:76px;" value="'+String(cloThreshold()).replace('.',',')+'" '
-   +'onchange="applyCloThreshold(this.value)">';
-  h+='<button class="btn-primary btn-sm" onclick="exportAccredExcel()">'+ic('save')+'Xuất báo cáo kiểm định</button>';
-  h+='</div>';
-
-  var rows=accredRows();
-  var scope = S.subClass&&classOf(S.subClass) ? classOf(S.subClass).name
-            : S.subCourse ? 'Tất cả lớp '+S.subCourse : 'Tất cả môn thí nghiệm';
-  h+='<p class="tiny muted" style="margin:0 0 16px;">Phạm vi: <b>'+esc(scope)+'</b> · '+rows.length+' sinh viên</p>';
-  return h;
-}
-
-function renderStats(){
-  var h=gasStaleBanner();
-  h+=statsFilterBar();
-  h+='<div id="statsStudent"'+((S.statQ||'').trim()?'':' class="hidden"')+'>'
-    +((S.statQ||'').trim()?renderLookupBody():'')+'</div>';
-  h+='<div id="statsClass"'+((S.statQ||'').trim()?' class="hidden"':'')+'>';
-
-  var gs=DB.groups.filter(function(g){
-    if(S.subCourse && g.course!==S.subCourse) return false;
-    if(S.subClass && g.classId!==S.subClass) return false;
-    return true;
-  });
-  var gids=gs.map(function(g){return g.id;});
-  var reps=DB.reports.filter(function(r){
-    if(gids.indexOf(r.groupId)<0) return false;
-    if(S.subCourse && r.course!==S.subCourse) return false;
-    return true;
-  });
-  var graded=reps.filter(function(r){return r.status==='graded'&&r.grade!=null;});
-  var submitted=reps.filter(function(r){return isInGrading(r.status);});
-
-  /* --- Chỉ số tổng quan --- */
-  var expected=0;
-  gs.forEach(function(g){ expected+=labsForCourse(g.course).length; });
-  var avg = graded.length? (graded.reduce(function(a,b){return a+Number(b.grade);},0)/graded.length) : null;
-  var tile=function(label,val,sub,col){
-    return '<div style="flex:1 1 170px;background:var(--paper);border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:14px 16px;box-shadow:var(--shadow-sm);">'
-      +'<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:5px;">'+label+'</div>'
-      +'<div style="font-family:var(--display);font-size:26px;font-weight:700;line-height:1.15;color:'+(col||'var(--ink)')+';">'+val+'</div>'
-      +'<div class="tiny muted" style="margin-top:3px;">'+(sub||'')+'</div></div>';
-  };
-  h+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;">';
-  h+=tile('Nhóm',gs.length,'trong phạm vi đang chọn');
-  h+=tile('Tỉ lệ nộp', expected?Math.round(submitted.length*100/expected)+'%':'—', submitted.length+'/'+expected+' bài','var(--accent-text)');
-  h+=tile('Đã chấm', graded.length, 'còn '+(submitted.length-graded.length)+' bài chờ chấm','var(--green)');
-  h+=tile('Điểm trung bình', avg!=null?avg.toFixed(1).replace('.',','):'—','trên thang 100',avg!=null&&bandOf(avg)?bandOf(avg).color:'var(--gold-dark)');
-  h+='</div>';
-
-  h+=renderCloPanel(accredRows());
-  h+=renderStudentListPanel();
-
-  if(graded.length===0){
-    h+='<div class="alert warn">Chưa có báo cáo nào được chấm trong phạm vi đang chọn.</div></div>';
-    document.getElementById('adminBody').innerHTML=h; return;
-  }
-
-  /* --- Phân bố điểm --- */
-  h+='<div class="panel"><div class="panel-head"><h3>Phân bố điểm</h3><span class="note">'+graded.length+' bài đã chấm · thang 100, theo 4 mức của rubric</span></div>';
-  h+='<div class="panel-body"><div style="position:relative;height:280px;"><canvas id="statsChart"></canvas></div></div></div>';
-
-  /* --- Điểm trung bình theo bài --- */
-  var byLab={};
-  graded.forEach(function(r){
-    var k=r.course+'-'+r.lab;
-    (byLab[k]=byLab[k]||[]).push(Number(r.grade));
-  });
-  h+='<div class="panel"><div class="panel-head"><h3>Điểm trung bình theo bài</h3><span class="note">thống kê trên các báo cáo đã chấm</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr><th>Môn</th><th style="width:70px;">Bài</th><th>Tên bài</th>'
-   +'<th style="width:110px;">Số bài</th><th style="width:120px;">Trung bình</th><th style="width:120px;">Thấp nhất</th><th style="width:120px;">Cao nhất</th></tr></thead><tbody>';
-  Object.keys(byLab).sort().forEach(function(k){
-    var parts=k.split('-'), course=parts[0], lab=parts[1];
-    var v=byLab[k], m=v.reduce(function(a,b){return a+b;},0)/v.length;
-    var mod=getLabModule(course,Number(lab));
-    var bd=bandOf(m);                       /* ngưỡng màu theo 4 mức rubric, không còn theo thang 20 */
-    var col = bd?bd.color:'var(--ink)';
-    var f=function(x){ return String(Math.round(x*10)/10).replace('.',','); };
-    h+='<tr><td class="tiny">'+course+'</td><td><b>'+lab+'</b></td><td>'+(mod?mod.title:'—')+'</td>';
-    h+='<td class="tiny">'+v.length+'</td>';
-    h+='<td><b style="color:'+col+';">'+f(m)+'</b> '+bandChip(m)+'</td>';
-    h+='<td class="tiny muted">'+f(Math.min.apply(null,v))+'</td><td class="tiny muted">'+f(Math.max.apply(null,v))+'</td></tr>';
-  });
-  h+='</tbody></table></div></div></div>';
-
-  document.getElementById('adminBody').innerHTML=h;
-
-  /* --- Vẽ biểu đồ sau khi canvas đã có trong DOM --- */
-  /* Chia theo đúng 4 mức chất lượng của rubric, không chia đều khoảng —
-     đây chính là bảng phân bố mà báo cáo kiểm định cần. */
-  var labels=RUBRIC_BANDS.slice().reverse().map(function(b,i,arr){
-    var hi = i===arr.length-1 ? 100 : arr[i+1].min-0.1;
-    return b.label+' ('+String(b.min).replace('.',',')+'–'+String(hi).replace('.',',')+')';
-  });
-  var bins=labels.map(function(){return 0;});
-  var order=RUBRIC_BANDS.slice().reverse();
-  graded.forEach(function(r){
-    var v=Number(r.grade), b=bandOf(v);
-    if(!b) return;
-    for(var i=0;i<order.length;i++) if(order[i].label===b.label){ bins[i]++; break; }
-  });
-  if(statsChart){ try{statsChart.destroy();}catch(e){} statsChart=null; }
-  var cv=document.getElementById('statsChart');
-  if(cv && typeof Chart!=='undefined'){
-    statsChart=new Chart(cv.getContext('2d'),{
-      type:'bar',
-      data:{labels:labels,datasets:[{label:'Số bài',data:bins,borderRadius:6,
-        backgroundColor:order.map(function(b){
-          return {'Giỏi':'#2a9d6f','Khá':'#0693e3','Đạt':'#c9922a','Chưa đạt':'#c62828'}[b.label]||'#0693e3';
-        })}]},
-      options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
-        scales:{y:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:'Số bài'}},
-                x:{title:{display:true,text:'Mức chất lượng (thang 100)'}}}}
-    });
-  }
-}
+/* renderStats: chuyển sang modules/analytics.js */
 
 /* ============ BÁO CÁO KIỂM ĐỊNH ============
    Gom danh sách sinh viên trong phạm vi đang lọc (môn / lớp) kèm điểm từng
@@ -3769,7 +3344,7 @@ function accredRows(){
     var cls=classOf(g.classId);
     var res=studentRubricScore(u);
     var clos={};
-    cloList().forEach(function(k){ clos[k]=cloScoreOf(res.parts,k); });
+    cloList().forEach(function(k){ clos[k]=res.clos[k]; });
     out.push({u:u, g:g, cls:cls, res:res, clos:clos,
               full: res.missing.length===0 && res.labsGraded===res.labsTotal});
   });
@@ -3780,183 +3355,24 @@ function accredRows(){
     return String(a.u.name).localeCompare(String(b.u.name),'vi');
   });
 }
-function applyCloThreshold(v){
-  var n=parseFloat(String(v).replace(',','.'));
-  if(!isFinite(n)||n<0||n>100){ alert('Ngưỡng đạt phải nằm trong khoảng 0 – 100.'); return; }
-  setCloThreshold(n); renderStats();
-}
+/* applyCloThreshold: chuyển sang modules/analytics.js */
 
 /* Bảng tỉ lệ đạt từng chuẩn đầu ra — phần lõi của báo cáo kiểm định */
-function setCloFullOnly(on){ S.cloFullOnly=!!on; renderStats(); }
-function renderCloPanel(allRows){
-  var th=cloThreshold();
-  var nPartial=allRows.filter(function(r){return !r.full;}).length;
-  var rows = S.cloFullOnly ? allRows.filter(function(r){return r.full;}) : allRows;
-
-  var h='<div class="panel"><div class="panel-head"><h3>Mức đạt chuẩn đầu ra</h3>';
-  h+='<span class="note">ngưỡng đạt '+String(th).replace('.',',')+' / 100</span></div><div class="panel-body">';
-  h+='<label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;cursor:pointer;font-size:13px;">';
-  h+='<input type="checkbox" onchange="setCloFullOnly(this.checked)"'+(S.cloFullOnly?' checked':'')+'>';
-  h+='<span>Chỉ tính sinh viên đã chấm đủ bốn tiêu chí'
-   + (nPartial? ' <span class="tiny muted">(loại '+nPartial+' sinh viên chưa chấm đủ)</span>' : '')
-   + '</span></label>';
-
-  if(rows.length===0){
-    h+='<div class="alert warn" style="margin:0;">Không có sinh viên nào trong phạm vi lọc.</div></div></div>';
-    return h;
-  }
-
-  h+='<div class="tscroll"><table class="list" style="min-width:820px;"><thead><tr>';
-  h+='<th style="width:70px;">CLO</th><th>Nội dung chuẩn đầu ra</th><th style="width:210px;">Tiêu chí đóng góp</th>';
-  h+='<th style="width:110px;">Có điểm</th><th style="width:100px;">Đạt</th><th style="width:170px;">Tỉ lệ đạt</th>';
-  h+='</tr></thead><tbody>';
-  cloList().forEach(function(k){
-    var vals=rows.map(function(r){return r.clos[k];}).filter(function(v){return v!=null;});
-    var pass=vals.filter(function(v){return v>=th;}).length;
-    var pct = vals.length? Math.round(pass*100/vals.length) : null;
-    var col = pct==null?'var(--ink-soft)' : pct>=80?'var(--green)' : pct>=60?'var(--gold-dark)':'var(--red)';
-    var crit=RUBRIC.filter(function(c){return (c.clos||[]).indexOf(k)>=0;})
-                   .map(function(c){return c.label+' ('+c.weight+'%)';}).join('; ');
-    h+='<tr><td><b>'+k+'</b></td><td class="tiny">'+(CLO_INFO[k]||'')+'</td>';
-    h+='<td class="tiny muted">'+crit+'</td>';
-    h+='<td class="tiny">'+vals.length+'/'+rows.length+'</td>';
-    h+='<td class="tiny"><b>'+pass+'</b></td>';
-    h+='<td>'+(pct==null?'<span class="tiny muted">chưa có dữ liệu</span>'
-      :'<div style="display:flex;align-items:center;gap:8px;"><b style="min-width:40px;color:'+col+';">'+pct+'%</b>'
-       +'<div style="flex:1;height:7px;border-radius:4px;background:var(--surface-hover);overflow:hidden;">'
-       +'<div style="height:100%;width:'+pct+'%;background:'+col+';"></div></div></div>')+'</td></tr>';
-  });
-  h+='</tbody></table></div>';
-  h+='<p class="hint" style="margin:10px 0 0;">Cột <b>Có điểm</b> là số sinh viên có ít nhất một tiêu chí thuộc chuẩn đó đã được chấm; tiêu chí chưa chấm bị loại khỏi phép tính chứ không tính 0 điểm. '
-   +'Khi chưa chấm xong, tỉ lệ đạt tính trên dữ liệu dở dang sẽ cao hơn thực tế — bật tuỳ chọn ở trên trước khi lấy số liệu đưa vào hồ sơ kiểm định.</p>';
-  h+='</div></div>';
-  return h;
-}
+/* setCloFullOnly: chuyển sang modules/analytics.js */
+/* renderCloPanel: chuyển sang modules/analytics.js */
 
 /* ===== TRA CỨU NGAY TRÊN TRANG =====
    Xem kết quả theo môn / lớp / từng sinh viên mà không phải xuất Excel.
    Excel chỉ dùng khi cần nộp hồ sơ báo cáo. */
-function statLookup(v){
-  S.statQ = v==null?'':String(v);
-  var on=(S.statQ||'').trim()!=='';
-  var stu=document.getElementById('statsStudent'), cls=document.getElementById('statsClass');
-  if(stu){ stu.innerHTML = on? renderLookupBody() : ''; stu.classList.toggle('hidden', !on); }
-  if(cls) cls.classList.toggle('hidden', on);
-}
-function statLookupClear(){
-  var box=document.getElementById('statQ'); if(box) box.value='';
-  statLookup('');
-}
-function statLookupPick(id){
-  var u=DB.users.filter(function(x){return String(x.id)===String(id);})[0];
-  if(!u) return;
-  var v=(u.mssv&&String(u.mssv).trim())?String(u.mssv).trim():u.name;
-  var box=document.getElementById('statQ'); if(box) box.value=v;
-  statLookup(v);
-}
-function renderStudentListPanel(){
-  var rows=accredRows();
-  var h='<div class="panel"><div class="panel-head"><h3>Kết quả từng sinh viên</h3>';
-  h+='<span class="note">bấm vào một dòng để xem phiếu chi tiết</span></div><div class="panel-body flush">';
-  h+= rows.length? renderRosterTable(rows)
-     : '<div class="alert warn" style="margin:14px;">Không có sinh viên nào trong phạm vi đang chọn.</div>';
-  h+='</div></div>';
-  return h;
-}
-function renderLookupBody(){
-  var q=noDiacritics((S.statQ||'').trim());
-  var rows=accredRows().filter(function(r){
-    return noDiacritics(r.u.mssv||'').indexOf(q)>=0
-        || noDiacritics(r.u.name||'').indexOf(q)>=0
-        || noDiacritics(r.u.id||'').indexOf(q)>=0;
-  });
-  var back='<div class="actionbar" style="margin-bottom:12px;">'
-    +'<button class="btn-ghost btn-sm" onclick="statLookupClear()">'+ic('back')+'Quay lại thống kê lớp</button>'
-    +'<div class="spacer"></div></div>';
-  if(rows.length===0)
-    return back+'<div class="alert warn" style="margin:0;">Không tìm thấy sinh viên nào khớp <b>'+esc(S.statQ)+'</b> trong phạm vi đang chọn.</div>';
-  if(rows.length===1)
-    return back+'<div class="panel"><div class="panel-head"><h3>Phiếu kết quả</h3>'
-      +'<span class="note">'+esc(rows[0].g.course)+'</span></div><div class="panel-body">'+renderStudentCard(rows[0])+'</div></div>';
-  return back+'<div class="panel"><div class="panel-head"><h3>'+rows.length+' sinh viên khớp</h3>'
-    +'<span class="note">bấm vào một dòng để xem phiếu chi tiết</span></div>'
-    +'<div class="panel-body flush">'+renderRosterTable(rows)+'</div></div>';
-}
+/* statLookup: chuyển sang modules/analytics.js */
+/* statLookupClear: chuyển sang modules/analytics.js */
+/* statLookupPick: chuyển sang modules/analytics.js */
+/* renderStudentListPanel: chuyển sang modules/analytics.js */
+/* renderLookupBody: chuyển sang modules/analytics.js */
 /* Bảng cả lớp — mỗi sinh viên một dòng, bấm vào dòng để mở phiếu chi tiết */
-function renderRosterTable(rows){
-  var clos=cloList(), th=cloThreshold();
-  var h='<div class="tscroll"><table class="list" style="min-width:920px;"><thead><tr>';
-  h+='<th style="width:95px;">MSSV</th><th>Họ tên</th><th style="width:95px;">Nhóm</th>';
-  RUBRIC.forEach(function(c){
-    h+='<th style="width:84px;" title="'+esc(c.label)+'">'+esc(c.short||c.label)+'<div class="tiny muted">'+c.weight+'%</div></th>';
-  });
-  h+='<th style="width:88px;">Điểm TN</th><th style="width:92px;">Mức</th>';
-  clos.forEach(function(k){ h+='<th style="width:62px;">'+k+'</th>'; });
-  h+='</tr></thead><tbody>';
-  rows.forEach(function(r){
-    h+='<tr style="cursor:pointer;" onclick="statLookupPick(\''+r.u.id+'\')">';
-    h+='<td class="tiny">'+mssvOf(r.u)+'</td><td>'+esc(r.u.name)+'</td><td class="tiny">'+esc(r.g.name)+'</td>';
-    RUBRIC.forEach(function(c){
-      var v=r.res.parts[c.key];
-      h+='<td class="tiny">'+(v==null?'<span class="muted">—</span>':fmt(v))+'</td>';
-    });
-    h+='<td><b>'+fmt(r.res.score)+'</b>'
-      +(r.full?'':'<span class="tiny" style="color:var(--gold-dark);font-weight:700;" title="'
-        +'Đã chấm '+r.res.labsGraded+'/'+r.res.labsTotal+' bài, '+r.res.weightUsed+'% trọng số — điểm còn thay đổi">&nbsp;*</span>')
-      +'</td><td>'+bandChip(r.res.score)+'</td>';
-    clos.forEach(function(k){
-      var v=r.clos[k];
-      h+='<td class="tiny">'+(v==null?'<span class="muted">—</span>'
-        :'<span style="color:'+(v>=th?'var(--green)':'var(--red)')+';font-weight:600;">'+fmt(v)+'</span>')+'</td>';
-    });
-    h+='</tr>';
-  });
-  h+='</tbody></table></div>';
-  if(rows.some(function(r){return !r.full;}))
-    h+='<p class="hint" style="margin:10px 14px 2px;"><b style="color:var(--gold-dark);">*</b> Chưa chấm đủ bốn tiêu chí; điểm hiện tại tính trên phần trọng số đã có và sẽ thay đổi.</p>';
-  return h;
-}
+/* renderRosterTable: chuyển sang modules/analytics.js */
 /* Phiếu chi tiết một sinh viên */
-function renderStudentCard(r){
-  var th=cloThreshold();
-  var h='<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px;">';
-  h+='<div style="flex:1 1 260px;"><div style="font-family:var(--display);font-size:21px;font-weight:700;">'+esc(r.u.name)+'</div>';
-  h+='<div class="tiny muted" style="margin-top:3px;">MSSV '+mssvOf(r.u)+' · '+(r.cls?esc(r.cls.name):'—')+' · '+esc(r.g.name)+' · '+esc(r.g.course)+'</div></div>';
-  h+='<div style="text-align:right;"><div class="tiny muted">Điểm học phần thí nghiệm</div>';
-  h+='<div style="font-family:var(--display);font-size:32px;font-weight:700;line-height:1.1;color:'
-     +(r.res.score!=null&&bandOf(r.res.score)?bandOf(r.res.score).color:'var(--ink-soft)')+';">'+fmt(r.res.score)+'</div>';
-  h+='<div style="margin-top:4px;">'+bandChip(r.res.score)+'</div></div></div>';
-
-  h+='<div class="tscroll"><table class="list" style="min-width:760px;"><thead><tr>';
-  h+='<th>Tiêu chí</th><th style="width:70px;">CLO</th><th style="width:80px;">Trọng số</th>';
-  h+='<th style="width:78px;">Điểm</th><th style="width:92px;">Mức</th><th>Mô tả mức đạt được</th>';
-  h+='</tr></thead><tbody>';
-  RUBRIC.forEach(function(c){
-    var v=r.res.parts[c.key], b=bandOf(v);
-    var di = b? RUBRIC_BANDS.indexOf(b) : -1;
-    h+='<tr><td>'+esc(c.label)+'<div class="tiny muted">'+esc(c.from)+'</div></td>';
-    h+='<td class="tiny">'+esc(c.clo)+'</td><td class="tiny">'+c.weight+'%</td>';
-    h+='<td><b>'+fmt(v)+'</b></td><td>'+bandChip(v)+'</td>';
-    h+='<td class="tiny muted">'+(di>=0?esc(c.desc[di]):'chưa chấm')+'</td></tr>';
-  });
-  h+='</tbody></table></div>';
-
-  h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">';
-  cloList().forEach(function(k){
-    var v=r.clos[k];
-    var col = v==null?'var(--ink-soft)' : (v>=th?'var(--green)':'var(--red)');
-    h+='<div style="flex:1 1 160px;border:1px solid var(--line-soft);border-radius:var(--radius-sm);padding:10px 12px;background:var(--paper);">';
-    h+='<div class="tiny muted">'+k+(v==null?'':(v>=th?' · đạt':' · chưa đạt'))+'</div>';
-    h+='<div style="font-family:var(--display);font-size:20px;font-weight:700;color:'+col+';">'+fmt(v)+'</div>';
-    h+='<div class="tiny muted" style="margin-top:3px;line-height:1.35;">'+esc(CLO_INFO[k]||'')+'</div></div>';
-  });
-  h+='</div>';
-
-  if(r.res.missing.length)
-    h+='<p class="hint" style="margin:12px 0 0;">Chưa chấm: <b>'+r.res.missing.map(esc).join(', ')
-      +'</b> — điểm học phần đang tính trên '+r.res.weightUsed+'% trọng số đã có, sẽ thay đổi khi chấm đủ.</p>';
-  return h;
-}
+/* renderStudentCard: chuyển sang modules/analytics.js */
 
 /* Xuất file Excel nhiều sheet để kẹp vào hồ sơ kiểm định */
 function exportAccredExcel(){
@@ -4049,133 +3465,21 @@ function exportAccredExcel(){
    em đi trễ hay không trả lời được câu nào.
    Màn hình này chấm cả lớp trong một bảng, lưu một lượt (1 lời gọi máy chủ cho
    cả lớp thay vì mỗi em một lời gọi). */
-function switchPersonalClass(cid){ S.subClass=cid||null; renderPersonal(); }
+/* switchPersonalClass: chuyển sang modules/scores.js (v17) */
 
-function renderPersonal(){
-  var h=gasStaleBanner();
-  h+='<div class="alert info">Hai tiêu chí chấm theo từng sinh viên, mỗi em một điểm cho cả đợt thí nghiệm. Hai tiêu chí mức nhóm được chấm tại tab <b>Chấm bài</b>.</div>';
-
-  h+='<div class="actionbar" style="margin-bottom:14px;flex-wrap:wrap;">';
-  h+='<select onchange="switchPersonalClass(this.value)" style="padding:8px 11px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13px;">';
-  h+='<option value="">— Chọn lớp học phần —</option>';
-  DB.classes.slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});}).forEach(function(c){
-    h+='<option value="'+c.id+'"'+(S.subClass===c.id?' selected':'')+'>'+c.name+' ('+c.course+')</option>';
-  });
-  h+='</select><div class="spacer"></div></div>';
-
-  if(!S.subClass){
-    h+='<div class="alert warn">Chọn một lớp học phần để bắt đầu chấm.</div>';
-    document.getElementById('adminBody').innerHTML=h; return;
-  }
-
-  var cls=classOf(S.subClass);
-  var studs=DB.users.filter(function(u){
-    if(u.role!=='student') return false;
-    if(u.classId===S.subClass) return true;
-    var g=groupOf(u.groupId);
-    return !!(g&&g.classId===S.subClass);
-  }).sort(function(a,b){return String(a.name).localeCompare(String(b.name),'vi');});
-
-  if(studs.length===0){
-    h+='<div class="alert warn">Lớp này chưa có sinh viên nào.</div>';
-    document.getElementById('adminBody').innerHTML=h; return;
-  }
-
-  var cTheory=rubricOf('theory'), cAtt=rubricOf('attendance');
-  h+='<div class="panel"><div class="panel-head"><h3>'+(cls?cls.name:'')+'</h3>';
-  h+='<span class="note">'+studs.length+' sinh viên · thang 100</span></div>';
-  h+='<div class="panel-body flush"><div class="tscroll"><table class="list" style="min-width:880px;"><thead><tr>';
-  h+='<th style="width:110px;">MSSV</th><th>Họ tên</th><th style="width:120px;">Nhóm</th>';
-  h+='<th style="width:170px;" title="'+esc(cTheory.desc.join(' | '))+'">'+cTheory.label+'<br><span class="tiny muted">'+cTheory.weight+'% · '+cTheory.clo+'</span></th>';
-  h+='<th style="width:170px;" title="'+esc(cAtt.desc.join(' | '))+'">'+cAtt.label+'<br><span class="tiny muted">'+cAtt.weight+'% · '+cAtt.clo+'</span></th>';
-  h+='<th style="width:150px;">Điểm học phần TN</th>';
-  h+='</tr></thead><tbody>';
-
-  studs.forEach(function(u){
-    var g=groupOf(u.groupId);
-    var a=g?assessOf(u.id,g.course):null;
-    var tv=(a&&a.theory!=null&&a.theory!=='')?a.theory:'';
-    var av=(a&&a.attendance!=null&&a.attendance!=='')?a.attendance:'';
-    var res=studentRubricScore(u);
-    h+='<tr><td class="tiny">'+mssvOf(u)+'</td><td>'+esc(u.name)+'<div class="tiny muted">'+esc(u.id)+'</div></td>';
-    h+='<td class="tiny muted">'+(g?esc(g.name):'<span style="color:var(--red);">chưa có nhóm</span>')+'</td>';
-    h+='<td><input class="score-in" style="width:96px;" data-pid="'+u.id+'" data-k="theory" value="'+tv+'" placeholder="0 – 100" oninput="updatePersonalRow(this)"></td>';
-    h+='<td><input class="score-in" style="width:96px;" data-pid="'+u.id+'" data-k="attendance" value="'+av+'" placeholder="0 – 100" oninput="updatePersonalRow(this)"></td>';
-    h+='<td id="pt-'+u.id+'"><b>'+fmt(res.score)+'</b> '+bandChip(res.score)+'</td></tr>';
-  });
-  h+='</tbody></table></div></div></div>';
-
-  h+='<div class="actionbar"><div class="spacer"></div>';
-  h+='<span id="pSaveState" class="tiny muted" style="align-self:center;margin-right:10px;"></span>';
-  h+='<button class="btn-primary" onclick="savePersonal()">'+ic('save')+'Lưu điểm cả lớp</button></div>';
-  h+='<p class="hint">Ô để trống nghĩa là chưa chấm và được loại khỏi phép tính, khác với 0 điểm. Đưa chuột vào tên tiêu chí để xem mô tả từng mức.</p>';
-
-  document.getElementById('adminBody').innerHTML=h;
-}
+/* renderPersonal: chuyển sang modules/scores.js (v17) */
 
 /* Cập nhật ngay cột điểm tổng của đúng dòng vừa gõ */
-function updatePersonalRow(el){
-  var uid=el.dataset.pid, key=el.dataset.k||'theory';
-  var u=userById(uid); if(!u) return;
-  var g=groupOf(u.groupId); if(!g) return;
-  var raw=el.value.trim();
-  var n=raw===''?null:Number(raw.replace(',','.'));
-  var a=assessOf(uid,g.course);
-  if(!a){ a={studentId:uid, course:g.course, theory:'', attendance:''}; DB.assess.push(a); }
-  a[key]=(n!=null&&isFinite(n))?n:'';
-  var res=studentRubricScore(u);
-  var cell=document.getElementById('pt-'+uid);
-  if(cell) cell.innerHTML='<b>'+fmt(res.score)+'</b> '+bandChip(res.score);
-}
+/* updatePersonalRow: chuyển sang modules/scores.js (v17) */
 
-function savePersonal(){
-  var inputs=document.querySelectorAll('[data-pid]');
-  var byUser={}, order=[], bad=null;
-  inputs.forEach(function(el){
-    var uid=el.dataset.pid, key=el.dataset.k||'theory';
-    var u=userById(uid); if(!u) return;
-    var g=groupOf(u.groupId); if(!g) return;
-    var raw=el.value.trim(), val='';
-    if(raw!==''){
-      var n=Number(raw.replace(',','.'));
-      if(isNaN(n)||n<0||n>100){ bad=u.name; return; }
-      val=n;
-    }
-    if(!byUser[uid]){ byUser[uid]={studentId:uid, course:g.course, theory:'', attendance:''}; order.push(uid); }
-    byUser[uid][key]=val;
-  });
-  var rows=order.map(function(uid){ return byUser[uid]; });
-  if(bad){ alert('Điểm của "'+bad+'" phải nằm trong khoảng 0 – 100.'); return; }
-  if(!rows.length){ alert('Không có sinh viên nào để lưu.'); return; }
-
-  var st=document.getElementById('pSaveState');
-  var btn=document.querySelector('.actionbar .btn-primary');
-  if(st) st.textContent='Đang lưu…';
-  if(btn) btn.disabled=true;
-  var tId=showToast('Đang lưu điểm cá nhân…','loading');
-
-  gasPost('saveAssess',{rows:JSON.stringify(rows)}).then(function(res){
-    if(btn) btn.disabled=false;
-    if(!res||!res.ok){
-      if(st) st.textContent='Lưu thất bại — thử lại';
-      updateToast(tId,'Lưu thất bại. Vui lòng thử lại.','error'); return;
-    }
-    if(st) st.textContent='Đã lưu lúc '+fmtDT(new Date().toISOString());
-    updateToast(tId,'Đã lưu điểm cho '+(res.saved!=null?res.saved:rows.length)+' sinh viên.','success');
-    refreshAndRender(function(){ goAdmin('personal'); });
-  }).catch(function(err){
-    if(btn) btn.disabled=false;
-    if(st) st.textContent='Không kết nối được máy chủ';
-    updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err);
-  });
-}
+/* savePersonal: chuyển sang modules/scores.js (v17) */
 
 /* ---- Quản lý nhóm ---- */
 function renderGroups(){
   if(DB.classes.length>0 && !DB.classes.some(function(c){return c.id===S.classTab;})){
     S.classTab=DB.classes[0].id;
   }
-  var h='<div class="alert info">Mỗi <b>Lớp</b> là một lớp học phần thực tế (VD: PHYS 102 (V1-03)). Trong mỗi lớp có nhiều <b>Nhóm</b> làm báo cáo — chỉ sinh viên cùng nhóm mới xem/sửa được báo cáo của nhóm đó. Chỉ thêm được sinh viên <b>đã có tài khoản</b>.</div>';
+  var h='';
   h+='<div class="admin-tabs" style="margin-bottom:16px;">';
   DB.classes.forEach(function(c){
     h+='<button class="admin-tab'+(S.classTab===c.id?' active':'')+'" onclick="switchClassTab(\''+c.id+'\')">'+c.name+'</button>';
@@ -4187,7 +3491,7 @@ function renderGroups(){
   h+='<button class="btn-ghost" onclick="openImportStudents()">Import danh sách sinh viên</button></div>';
 
   if(DB.classes.length===0){
-    h+='<div class="alert warn">Chưa có lớp nào. Bấm "+ Thêm lớp" hoặc "Import danh sách sinh viên" (chọn "Tạo lớp mới từ file import") để tạo lớp học phần đầu tiên.</div>';
+    h+='<div class="alert warn">Chưa có lớp nào.</div>';
     document.getElementById('adminBody').innerHTML=h; return;
   }
 
@@ -4195,19 +3499,12 @@ function renderGroups(){
   h+='<div class="panel"><div class="panel-head"><h3>'+cls.name+'</h3>';
   var dl=classDeadline(cls);
   h+='<span class="note">'+cls.course+' · '+esc(scheduleText(cls))+' · GV: '+esc(classTeacherName(cls))
+   +((cls.coTeachers||[]).length?' · GV phụ: '+cls.coTeachers.map(function(id){return esc(userName(id));}).join(', '):'')
    +' · '+(dl?('Hạn nộp '+fmtDT(dl)+(serverNow()>dl?' (đã quá hạn)':'')):'chưa đặt hạn nộp')+'</span></div>';
   h+='<div class="panel-body" style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">';
   h+='<button class="btn-ghost btn-sm" onclick="openEditClass(\''+cls.id+'\')">Sửa thông tin lớp</button>';
-  h+='<button class="btn-ghost btn-sm" onclick="deleteClass(\''+cls.id+'\')">Xóa lớp</button>';
-  var pub=classPublishedAt(cls);
-  h+='<div class="spacer" style="flex:1;"></div>';
-  if(pub){
-    h+='<span class="tiny" style="color:var(--green);font-weight:600;">Đã công bố điểm '+fmtDT(cls.published)+'</span>';
-    h+='<button class="btn-ghost btn-sm" onclick="publishGrades(\''+cls.id+'\',false)">Thu hồi</button>';
-  }else{
-    h+='<span class="tiny muted">Sinh viên chưa thấy điểm</span>';
-    h+='<button class="btn-primary btn-sm" onclick="publishGrades(\''+cls.id+'\',true)">'+ic('send')+'Công bố điểm cho lớp</button>';
-  }
+  if(isAdmin()||cls.teacherId===S.user.id) h+='<button class="btn-ghost btn-sm" onclick="openCoTeachers(\''+cls.id+'\')">Giảng viên phụ'+((cls.coTeachers||[]).length?' ('+cls.coTeachers.length+')':'')+'</button>';
+  if(isAdmin()||cls.teacherId===S.user.id) h+='<button class="btn-ghost btn-sm" onclick="deleteClass(\''+cls.id+'\')">Xóa lớp</button>';
   h+='</div></div>';
 
   var pool=DB.users.filter(function(u){return u.role==='student'&&u.classId===cls.id&&!u.groupId;})
@@ -4257,25 +3554,10 @@ function switchClassTab(cid){ S.classTab=cid; renderGroups(); }
 function publishGrades(cid,on){
   var cls=classOf(cid); if(!cls) return;
   if(on){
-    var gs=groupsOfClass(cid), labs=labsForCourse(cls.course);
-    var ungraded=0;
-    gs.forEach(function(g){ labs.forEach(function(l){
-      var r=reportOf(g.id,cls.course,l.no);
-      if(!r||r.status!=='graded'||r.grade==null) ungraded++;
-    }); });
-    var noPersonal=DB.users.filter(function(u){
-      if(u.role!=='student') return false;
-      var g=groupOf(u.groupId); if(!g||g.classId!==cid) return false;
-      var a=assessOf(u.id,cls.course);
-      return !a || a.theory===''||a.theory==null || a.attendance===''||a.attendance==null;
-    }).length;
-    var msg='Công bố điểm lớp '+cls.name+'?\n\nSinh viên sẽ xem được bảng điểm của mình ngay sau đó.';
-    if(ungraded||noPersonal){
-      msg+='\n\nCòn thiếu:';
-      if(ungraded)   msg+='\n· '+ungraded+' báo cáo chưa chấm';
-      if(noPersonal) msg+='\n· '+noPersonal+' sinh viên chưa đủ điểm chuyên cần / chuẩn bị bài';
-      msg+='\n\nVẫn công bố? Phần còn thiếu sẽ hiện dấu gạch và điểm tổng tính trên trọng số đã có.';
-    }
+    var gs=groupsOfClass(cid), labs=labsForCourse(cls.course), ungraded=0;
+    gs.forEach(function(g){ labs.forEach(function(l){ if(!reportFullyGraded(reportOf(g.id,cls.course,l.no))) ungraded++; }); });
+    var msg='Công bố điểm lớp '+cls.name+'?\n\nSinh viên sẽ xem được điểm của mình ngay sau đó.';
+    if(ungraded) msg+='\n\nCòn '+ungraded+' báo cáo chưa chấm — các bài này đang tính 0 điểm.';
     if(!confirm(msg)) return;
   }else{
     if(!confirm('Thu hồi điểm lớp '+cls.name+'?\n\nSinh viên sẽ không xem được điểm nữa cho tới khi công bố lại.')) return;
@@ -4283,8 +3565,10 @@ function publishGrades(cid,on){
   var tId=showToast(on?'Đang công bố điểm…':'Đang thu hồi…','loading');
   gasPost('publishGrades',{classId:cid, on:on?1:''}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,'Không thực hiện được — thử lại.','error'); return; }
+    if(res&&res.ok) cls.published=on?new Date().toISOString():'';
     updateToast(tId, on?'Đã công bố điểm cho lớp.':'Đã thu hồi điểm.','success');
-    refreshAndRender(function(){ goAdmin('groups'); });
+    var tab=S.adminTab||'submissions';
+    refreshAndRender(function(){ goAdmin(tab); });
   }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
 }
 
@@ -4326,6 +3610,7 @@ function renameGroup(gid){
   var tId=showToast('Đang đổi tên nhóm…','loading');
   gasPost('renameGroup',{id:gid, name:n}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,'Không đổi tên được — kiểm tra đã thêm action "renameGroup" vào Apps Script chưa.','error'); if(btn){btn.disabled=false;btn.textContent='Lưu';} return; }
+    var og=groupOf(gid); if(og) og.name=n;
     updateToast(tId,'Đã đổi tên nhóm.','success');
     closeModal();
     refreshAndRender(function(){ goAdmin('groups'); });
@@ -4343,6 +3628,7 @@ function deleteGroupUI(gid){
         : 'Không xóa được — kiểm tra đã thêm action "deleteGroup" vào Apps Script chưa.', 'error');
       return;
     }
+    DB.groups=DB.groups.filter(function(x){ return x.id!==gid; });
     updateToast(tId,'Đã xóa nhóm.','success');
     refreshAndRender(function(){ goAdmin('groups'); });
   }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
@@ -4352,9 +3638,31 @@ function moveMember(uid,newGid){
   var tId=showToast('Đang chuyển nhóm…','loading');
   gasPost('addMember',{userId:uid, groupId:newGid}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,'Không chuyển được — thử lại.','error'); return; }
+    var mu=(DB.users||[]).find(function(x){return x.id===uid;}), ng=groupOf(newGid); if(mu&&ng){ mu.groupId=newGid; mu.classId=ng.classId; }
     updateToast(tId,'Đã chuyển nhóm.','success');
     refreshAndRender(function(){ goAdmin('groups'); });
   }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
+}
+
+/* -------- Giảng viên phụ (dạy thế) -------- */
+function openCoTeachers(cid){
+  var c=classOf(cid); if(!c) return;
+  var cur=c.coTeachers||[];
+  var ts=DB.users.filter(function(u){ return (u.role==='teacher'||u.role==='admin') && u.id!==c.teacherId; }).sort(function(a,b){return String(a.name).localeCompare(String(b.name),'vi');});
+  var b='<div class="tiny muted" style="margin-bottom:10px;">'+esc(c.name)+' · GV phụ trách: <b>'+esc(classTeacherName(c))+'</b></div>';
+  b+=ts.length? '<div class="ct-list">'+ts.map(function(t){ return '<label><input type="checkbox" value="'+esc(t.id)+'"'+(cur.indexOf(t.id)>=0?' checked':'')+'> <span><b>'+esc(t.name)+'</b><em>'+esc(t.id)+'</em></span></label>'; }).join('')+'</div>'
+     : '<div class="tiny muted">Chưa có tài khoản giảng viên khác.</div>';
+  b+='<p class="tiny muted" style="margin:10px 0 0;">Giảng viên phụ có quyền như giảng viên phụ trách trên lớp này, trừ xoá lớp.</p>';
+  modalOpen('Giảng viên phụ', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="saveCoTeachers(\''+esc(cid)+'\')">Lưu</button>', 480);
+}
+function saveCoTeachers(cid){
+  var ids=Array.prototype.map.call(document.querySelectorAll('.ct-list input:checked'),function(x){return x.value;});
+  var tId=showToast('Đang lưu…','loading');
+  gasPost('setCoTeachers',{classId:cid, ids:JSON.stringify(ids)}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,res&&res.error==='forbidden'?'Chỉ giảng viên phụ trách hoặc quản trị được thay đổi.':'Không lưu được.','error'); return; }
+    var c=classOf(cid); if(c) c.coTeachers=res.coTeachers||ids;
+    updateToast(tId,'Đã cập nhật giảng viên phụ.','success'); closeModal(); goAdmin('groups');
+  }).catch(function(){ updateToast(tId,'Không kết nối được máy chủ.','error'); });
 }
 
 /* -------- Quản lý Lớp -------- */
@@ -4431,10 +3739,12 @@ function addClass(){
   if(!n){alert('Nhập tên lớp');return;}
   var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
   var tId=showToast('Đang tạo lớp…','loading');
-  gasPost('addClass',Object.assign({name:n, course:document.getElementById('clCourse').value,
-                      deadline:localInputToISO(document.getElementById('clDeadline').value)}, readClassForm()))
+  var form=Object.assign({name:n, course:document.getElementById('clCourse').value,
+                      deadline:localInputToISO(document.getElementById('clDeadline').value)}, readClassForm());
+  gasPost('addClass',form)
     .then(function(res){
       if(!res||!res.ok){ updateToast(tId,'Không tạo được lớp — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Tạo lớp';} return; }
+      if(res.id && !classOf(res.id)) DB.classes.push(Object.assign({id:res.id, teacherId:S.user.id, rotation:{}, published:''}, form));   /* hiện ngay */
       S.classTab=res.id;
       updateToast(tId,'Đã tạo lớp.','success');
       closeModal();
@@ -4453,7 +3763,7 @@ function openEditClass(cid){
   h+=classFormFields(c);
   h+='<div class="field"><label>Hạn nộp báo cáo cuối kỳ <span class="muted">(để trống = không giới hạn)</span></label>'
    +'<input id="clDeadline" type="datetime-local" value="'+isoToLocalInput(c.deadline)+'"></div>';
-  h+='<p class="tiny muted" style="margin:6px 0 0;">Đổi môn áp dụng cho toàn bộ nhóm trong lớp. Đổi thời gian học không tự sửa lịch đã tạo: vào <b>Lịch học</b> để tạo lịch tự động lại hoặc sửa từng buổi. Quá hạn nộp, nút "Nộp báo cáo cuối kỳ" của sinh viên lớp này sẽ tự khoá.</p>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">Thay đổi thời gian học không cập nhật lịch đã tạo.</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="saveEditClass(\''+cid+'\')">Lưu</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -4463,10 +3773,12 @@ function saveEditClass(cid){
   var course=document.getElementById('clCourse').value;
   var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang lưu…';}
   var tId=showToast('Đang lưu thông tin lớp…','loading');
-  gasPost('editClass',Object.assign({id:cid, name:name, course:course,
-                       deadline:localInputToISO(document.getElementById('clDeadline').value)}, readClassForm()))
+  var form=Object.assign({id:cid, name:name, course:course,
+                       deadline:localInputToISO(document.getElementById('clDeadline').value)}, readClassForm());
+  gasPost('editClass',form)
     .then(function(res){
       if(!res||!res.ok){ updateToast(tId,res&&res.error==='forbidden'?'Lớp này không thuộc quyền của bạn.':'Không lưu được — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Lưu';} return; }
+      var oc=classOf(cid); if(oc){ Object.assign(oc, form); DB.groups.forEach(function(g){ if(g.classId===cid){ g.course=course; g.session=form.schedule; } }); }
       updateToast(tId,'Đã lưu thông tin lớp.','success');
       closeModal();
       refreshAndRender(function(){ goAdmin('groups'); });
@@ -4481,6 +3793,7 @@ function deleteClass(cid){
   gasPost('deleteClass',{id:cid}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,res&&res.error==='has-groups'?'Lớp còn nhóm — không xóa được.':'Không xóa được — thử lại.','error'); return; }
     if(S.classTab===cid) S.classTab=null;
+    DB.classes=DB.classes.filter(function(x){ return x.id!==cid; });
     updateToast(tId,'Đã xóa lớp.','success');
     refreshAndRender(function(){ goAdmin('groups'); });
   }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
@@ -4494,7 +3807,7 @@ function openAddGroup(classId){
   var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:440px;">';
   h+='<div class="modal-head"><h3>Thêm nhóm trong '+c.name+'</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
   h+='<div class="field"><label>Tên nhóm</label><input id="ngName" placeholder="VD: Nhóm 03"></div>';
-  h+='<p class="tiny muted" style="margin:6px 0 0;">Nhóm sẽ tự thuộc lớp <b>'+c.name+'</b> ('+c.course+'). Mỗi lớp tối đa '+MAX_GROUPS+' nhóm.</p>';
+  h+='<p class="tiny muted" style="margin:6px 0 0;">'+esc(c.name)+' · tối đa '+MAX_GROUPS+' nhóm</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="addGroup(\''+classId+'\')">Tạo nhóm</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -4506,6 +3819,7 @@ function addGroup(classId){
   var tId=showToast('Đang tạo nhóm…','loading');
   gasPost('addGroup',{classId:classId, name:n}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,res&&res.error==='max-groups'?'Lớp đã đủ '+MAX_GROUPS+' nhóm.':'Không tạo được nhóm — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Tạo nhóm';} return; }
+    if(res.id && !groupOf(res.id)){ var cc=classOf(classId); DB.groups.push({id:res.id, classId:classId, course:cc?cc.course:'', name:n, session:cc?cc.schedule:''}); }
     updateToast(tId,'Đã tạo nhóm.','success');
     closeModal();
     refreshAndRender(function(){ goAdmin('groups'); });
@@ -4513,7 +3827,7 @@ function addGroup(classId){
 }
 function openAddMember(gid){
   var g=groupOf(gid), cls=classOf(g.classId);
-  var free=DB.users.filter(function(u){return u.role==='student'&&!u.groupId&&u.classId===g.classId;})
+  var free=DB.users.filter(function(u){return u.role==='student'&&!u.groupId&&(u.classId===g.classId||!studentClassInfo(u));})
     .sort(function(a,b){return String(a.name).localeCompare(String(b.name),'vi');});
   var otherClassFree=DB.users.filter(function(u){return u.role==='student'&&!u.groupId&&u.classId!==g.classId;}).length;
 
@@ -4523,7 +3837,6 @@ function openAddMember(gid){
 
   if(free.length===0){
     h+='<div class="alert warn" style="margin-bottom:0;">Lớp <b>'+esc(cls.name)+'</b> không còn sinh viên nào chờ xếp nhóm.</div>';
-    if(otherClassFree>0) h+='<p class="tiny muted" style="margin:10px 0 0;">'+otherClassFree+' sinh viên chưa xếp nhóm thuộc lớp khác, không hiện ở đây để tránh gán nhầm lớp.</p>';
     h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Đóng</button></div></div></div>';
     document.getElementById('modalHost').innerHTML=h;
     return;
@@ -4545,7 +3858,7 @@ function openAddMember(gid){
       +'<div class="tiny muted">'+(u.mssv?esc(u.mssv)+' · ':'')+esc(u.id)+'</div></label></td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<p class="tiny muted" style="margin:10px 0 0;">'+free.length+' sinh viên của lớp '+esc(cls.name)+' đang chờ xếp nhóm. Chỉ hiện sinh viên đúng lớp này.</p>';
+  h+='<p class="tiny muted" style="margin:10px 0 0;">'+free.length+' sinh viên chưa xếp nhóm</p>';
 
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" id="nmBtn" disabled onclick="addMembers(\''+gid+'\')">Thêm vào nhóm</button>';
@@ -4636,21 +3949,73 @@ function renderAccounts(){
   var studs=DB.users.filter(function(u){return u.role==='student';});
   var h='';
   if(isAdmin()) h+=renderTeacherAccounts();
-  h+='<div class="alert info">Danh sách tài khoản ở đây là <b>nguồn duy nhất</b> để xếp vào nhóm — không thể thêm tên vào nhóm nếu chưa có tài khoản tương ứng ở đây. Import danh sách theo từng lớp thực hiện ở tab <b>Quản lý nhóm</b>.</div>';
-  h+='<div class="actionbar"><div class="spacer"></div>';
-  h+='<button class="btn-primary" onclick="openAddAccount()">+ Tạo tài khoản</button></div>';
-  h+='<div class="panel"><div class="panel-head"><h3>Tài khoản sinh viên</h3><span class="note">'+studs.length+' tài khoản</span></div>';
-  h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:200px;">Tài khoản</th><th>Họ tên</th><th style="width:170px;">Lớp</th><th style="width:150px;">Nhóm</th><th style="width:90px;"></th></tr></thead><tbody>';
-  if(studs.length===0)h+='<tr><td colspan="5" class="muted tiny" style="text-align:center;padding:18px;">Chưa có tài khoản nào.</td></tr>';
-  studs.forEach(function(u){
+  var noCls=studs.filter(function(u){ return !studentClassInfo(u); }).length;
+  var noGrp=studs.filter(function(u){ return studentClassInfo(u) && !u.groupId; }).length;
+  var q=noDiacritics(S.accQ||''), f=S.accF||'';
+  var list=studs.filter(function(u){
+    if(f==='nocls' && studentClassInfo(u)) return false;
+    if(f==='nogrp' && (!studentClassInfo(u) || u.groupId)) return false;
+    if(f && f!=='nocls' && f!=='nogrp'){ var c=studentClassInfo(u); if(!c||c.id!==f) return false; }
+    return !q || noDiacritics(u.name).indexOf(q)>=0 || String(u.mssv||u.id).indexOf(S.accQ)>=0 || String(u.id).indexOf(S.accQ)>=0;
+  }).sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'vi'); });
+  h+='<div class="gs-filter"><select class="gs-sel" onchange="S.accF=this.value;renderAccounts()">'
+    +'<option value="">Tất cả sinh viên ('+studs.length+')</option>'
+    +'<option value="nocls"'+(f==='nocls'?' selected':'')+'>Chưa có lớp ('+noCls+')</option>'
+    +'<option value="nogrp"'+(f==='nogrp'?' selected':'')+'>Có lớp, chưa xếp nhóm ('+noGrp+')</option>'
+    +DB.classes.slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});}).map(function(c){ return '<option value="'+esc(c.id)+'"'+(f===c.id?' selected':'')+'>'+esc(c.name)+' · '+c.course+'</option>'; }).join('')
+    +'</select><input class="gs-sel acc-q" placeholder="Tìm theo tên, MSSV" value="'+esc(S.accQ||'')+'" oninput="S.accQ=this.value;clearTimeout(S.accT);S.accT=setTimeout(function(){renderAccounts();var i=document.querySelector(\'.acc-q\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)">'
+    +'<div class="spacer"></div><button class="btn-primary" onclick="openAddAccount()">+ Tạo tài khoản</button></div>';
+  if(noCls) h+='<div class="alert warn" style="display:flex;align-items:center;gap:10px;"><span><b>'+noCls+' tài khoản chưa có lớp</b> — chưa vào được lớp nào và chưa làm báo cáo được.</span><button class="btn-ghost btn-sm" onclick="S.accF=\'nocls\';renderAccounts()">Xem</button></div>';
+  h+='<div class="panel"><div class="panel-head"><h3>Tài khoản sinh viên</h3><span class="note">'+list.length+' tài khoản</span></div>';
+  h+='<div class="panel-body flush"><table class="list"><thead><tr><th style="width:170px;">Tài khoản</th><th>Họ tên</th><th style="width:190px;">Lớp</th><th style="width:130px;">Nhóm</th><th style="width:190px;"></th></tr></thead><tbody>';
+  if(!list.length) h+='<tr><td colspan="5" class="muted tiny" style="text-align:center;padding:18px;">Không có tài khoản nào.</td></tr>';
+  list.forEach(function(u){
     var g=groupOf(u.groupId), cls=studentClassInfo(u);
-    h+='<tr><td class="tiny">'+u.id+'</td><td>'+u.name+'</td>';
-    h+='<td class="tiny">'+(cls?cls.name:'<span class="muted">chưa có lớp</span>')+'</td>';
-    h+='<td class="tiny">'+(g?g.name:'<span class="muted">chưa xếp nhóm</span>')+'</td>';
-    h+='<td><button class="btn-ghost btn-sm" onclick="delAccount(\''+u.id+'\')">Xóa</button></td></tr>';
+    h+='<tr><td class="tiny">'+esc(u.id)+'</td><td>'+esc(u.name)+'</td>';
+    h+='<td class="tiny">'+(cls?esc(cls.name)+' <span class="muted">· '+cls.course+'</span>':'<span style="color:var(--red);font-weight:600;">chưa có lớp</span>')+'</td>';
+    h+='<td class="tiny">'+(g?esc(g.name):'<span class="muted">chưa xếp nhóm</span>')+'</td>';
+    h+='<td style="text-align:right;white-space:nowrap;"><button class="btn-'+(cls&&g?'ghost':'primary')+' btn-sm" onclick="openAssignStudent(\''+esc(u.id)+'\')">'+(cls?(g?'Đổi lớp/nhóm':'Xếp nhóm'):'Xếp lớp, nhóm')+'</button> <button class="btn-ghost btn-sm" onclick="delAccount(\''+esc(u.id)+'\')">Xóa</button></td></tr>';
   });
   h+='</tbody></table></div></div>';
   document.getElementById('adminBody').innerHTML=h;
+}
+/* Ô chọn Môn → Lớp → Nhóm dùng chung cho tạo tài khoản và xếp lớp */
+function accPickerHtml(pre, cid, gid){
+  var c=cid?classOf(cid):null, course=c?c.course:(S.accCourse||'');
+  var h='<div class="form-row">';
+  h+='<div class="field"><label>Môn</label><select id="'+pre+'Course" class="gs-sel" onchange="accPickRefresh(\''+pre+'\',null,null)"><option value="">— Chọn môn —</option>'
+    +DB.courses.map(function(x){ return '<option value="'+x.code+'"'+(x.code===course?' selected':'')+'>'+x.code+'</option>'; }).join('')+'</select></div>';
+  var cls=DB.classes.filter(function(x){ return !course||x.course===course; }).sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});});
+  h+='<div class="field"><label>Lớp</label><select id="'+pre+'Class" class="gs-sel" onchange="accPickRefresh(\''+pre+'\',this.value,null)"><option value="">— Chọn lớp —</option>'
+    +cls.map(function(x){ return '<option value="'+esc(x.id)+'"'+(c&&x.id===c.id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></div>';
+  var gs=c?groupsOfClass(c.id).slice().sort(function(a,b){return a.name.localeCompare(b.name,'vi',{numeric:true});}):[];
+  h+='<div class="field"><label>Nhóm</label><select id="'+pre+'Group" class="gs-sel"'+(c?'':' disabled')+'><option value="">Chưa xếp nhóm</option>'
+    +gs.map(function(x){ return '<option value="'+esc(x.id)+'"'+(x.id===gid?' selected':'')+'>'+esc(x.name)+' ('+membersOf(x.id).length+' SV)</option>'; }).join('')+'</select></div>';
+  return h+'</div>';
+}
+function accPickRefresh(pre, cid, gid){
+  var box=document.getElementById(pre+'Picker'); if(!box) return;
+  if(!cid){ S.accCourse=document.getElementById(pre+'Course').value; }
+  box.innerHTML=accPickerHtml(pre, cid, gid);
+}
+function openAssignStudent(uid){
+  var u=userById(uid); if(!u) return;
+  var c=studentClassInfo(u);
+  var b='<div class="gs-mhead" style="margin-bottom:12px;"><i style="flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-text);font-style:normal;font-weight:700;">'+esc(String(u.name).trim().split(/\s+/).pop().charAt(0))+'</i><div><b>'+esc(u.name)+'</b><span class="tiny muted" style="display:block;">'+esc(u.id)+'</span></div></div>';
+  b+='<div id="asPicker">'+accPickerHtml('as', c?c.id:null, u.groupId||'')+'</div>';
+  if(u.groupId) b+='<p class="tiny muted" style="margin:6px 0 0;">Chuyển sang nhóm khác: báo cáo đã làm vẫn thuộc nhóm cũ.</p>';
+  modalOpen('Xếp lớp và nhóm', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="saveAssignStudent(\''+esc(uid)+'\')">Lưu</button>', 560);
+}
+function saveAssignStudent(uid){
+  var cid=document.getElementById('asClass').value, gid=document.getElementById('asGroup').value;
+  if(!cid){ alert('Chọn lớp.'); return; }
+  var tId=showToast('Đang lưu…','loading');
+  gasPost('addMember',{userId:uid, groupId:gid, classId:cid}).then(function(res){
+    if(!res||!res.ok){ updateToast(tId,res&&res.error==='forbidden'?'Bạn không phụ trách lớp này.':'Không lưu được — kiểm tra Code.gs v19.','error'); return; }
+    var u=userById(uid); if(u){ u.classId=cid; u.groupId=gid||null; }
+    updateToast(tId,'Đã xếp lớp'+(gid?' và nhóm':'')+'.','success'); closeModal();
+    refreshAndRender(function(){ goAdmin('accounts'); });
+  }).catch(function(){ updateToast(tId,'Không kết nối được máy chủ.','error'); });
 }
 
 /* -------- Tài khoản giảng viên (chỉ admin) -------- */
@@ -4679,7 +4044,6 @@ function openAddTeacher(){
   h+='<div class="field"><label>Mật khẩu ban đầu</label><input id="tcPass"></div>';
   h+='</div>';
   h+='<div class="field"><label>Email <span class="muted">(không bắt buộc)</span></label><input id="tcEmail"></div>';
-  h+='<p class="tiny muted" style="margin:6px 0 0;">Giảng viên chỉ thấy các lớp mình phụ trách. Gán lớp cho giảng viên trong <b>Quản lý nhóm › Sửa thông tin lớp</b>.</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="addTeacher()">Tạo</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -4720,15 +4084,16 @@ function genUsername(email,mssv){
   return (mssv||'').trim();
 }
 function openAddAccount(){
-  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:480px;">';
+  var h='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:600px;">';
   h+='<div class="modal-head"><h3>Tạo tài khoản sinh viên</h3><button onclick="closeModal()">×</button></div><div class="modal-body">';
   h+='<div class="field"><label>Họ tên</label><input id="naName" placeholder="Họ và tên đầy đủ"></div>';
   h+='<div class="form-row">';
   h+='<div class="field"><label>Email (dùng làm tài khoản đăng nhập)</label><input id="naEmail" placeholder="vd: a.nguyen@eiu.edu.vn" oninput="previewUsername()"></div>';
   h+='<div class="field"><label>MSSV (dùng làm mật khẩu ban đầu)</label><input id="naMssv" placeholder="VD: 2211007" oninput="previewUsername()"></div>';
   h+='</div>';
+  h+='<div id="naPicker">'+accPickerHtml('na', (S.adminTab==='groups'&&S.classTab)?S.classTab:null, '')+'</div>';
   h+='<div class="alert info" id="naPreview" style="margin:4px 0 0;">Nhập email hoặc MSSV để xem tài khoản sẽ được tạo.</div>';
-  h+='<p class="tiny muted" style="margin:10px 0 0;">Tài khoản đăng nhập = phần trước @ trong email. Nếu để trống email, dùng MSSV làm tài khoản. Mật khẩu ban đầu luôn là MSSV.</p>';
+  h+='<p class="tiny muted" style="margin:10px 0 0;">Tài khoản: phần trước @ của email (không có email: MSSV) · Mật khẩu ban đầu: MSSV</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="addAccount()">Tạo</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
@@ -4747,19 +4112,23 @@ function addAccount(){
   var email=document.getElementById('naEmail').value.trim();
   var mssv=document.getElementById('naMssv').value.trim();
   if(!nm||!mssv){alert('Nhập ít nhất Họ tên và MSSV.');return;}
+  var cid=document.getElementById('naClass').value, gid=document.getElementById('naGroup').value;
+  if(!cid){alert('Chọn lớp cho sinh viên.');return;}
   var uid=genUsername(email,mssv);
   if(!uid){alert('Không xác định được tài khoản — cần email hoặc MSSV.');return;}
   var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
   var tId=showToast('Đang tạo tài khoản…','loading');
-  gasPost('addAccount',{id:uid, pass:mssv, name:nm, email:email||''}).then(function(res){
+  gasPost('addAccount',{id:uid, pass:mssv, mssv:mssv, name:nm, email:email||'', classId:cid}).then(function(res){
     if(!res||!res.ok){
       updateToast(tId,res&&res.error==='exists'?'Tài khoản "'+uid+'" đã tồn tại.':'Không tạo được — thử lại.','error');
-      if(btn){btn.disabled=false;btn.textContent='Tạo';} return;
+      if(btn){btn.disabled=false;btn.textContent='Tạo';} return Promise.reject('stop');
     }
-    updateToast(tId,'Đã tạo tài khoản.','success');
+    return gid ? gasPost('addMember',{userId:uid, groupId:gid}) : res;
+  }).then(function(){
+    updateToast(tId,'Đã tạo tài khoản'+(gid?' và xếp vào nhóm':'')+'.','success');
     closeModal();
-    refreshAndRender(function(){ goAdmin('accounts'); });
-  }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Tạo';} });
+    var tab=S.adminTab||'accounts'; refreshAndRender(function(){ goAdmin(tab); });
+  }).catch(function(err){ if(err==='stop') return; updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); if(btn){btn.disabled=false;btn.textContent='Tạo';} });
 }
 function delAccount(id){
   if(!confirm('Xóa tài khoản "'+id+'"? Không thể hoàn tác.')) return;
@@ -5004,13 +4373,12 @@ function previewTemplate(course,lab){
   if(!mod){ alert('Bài này chưa có mẫu báo cáo (module).'); return; }
   closeReportChannel(); closeProgressChannel(); showFab(false); S.gradeCtx=null;
 
-  var h='<div class="crumbs"><a onclick="goAdmin(\'templates\')">Quản lý template</a> › Xem mẫu</div>';
+  var h='<div class="backbar"><button class="back-btn" onclick="goAdmin(\'templates\')">‹ Quay lại</button><div class="crumbs"><a onclick="goAdmin(\'templates\')">Bài TN &amp; học liệu</a> › Xem mẫu</div></div>';
   h+='<div class="actionbar"><div>';
   h+='<div style="font-size:16px;font-weight:600;">'+course+' — Bài '+lab+': '+mod.title+'</div>';
   h+='<div class="tiny muted" style="margin-top:3px;">Mẫu trống, chỉ để xem — mọi ô đều khoá, không có dữ liệu nhóm nào.</div>';
   h+='</div><div class="spacer"></div>';
   h+='<button class="btn-ghost" onclick="goAdmin(\'templates\')">Quay lại</button></div>';
-  h+='<div class="alert info">Đây đúng là mẫu sinh viên sẽ thấy khi mở bài này, kể cả bảng số liệu, công thức và các ô phải trình bày tính toán.</div>';
   h+='<div id="docRoot">'+mod.buildDoc('view')+'</div>';
   setView(h);
   REALTIME_ON=false;
@@ -5019,8 +4387,8 @@ function previewTemplate(course,lab){
 }
 
 function renderTemplates(){
-  var h='<div class="alert info">Mỗi bài thí nghiệm có cấu trúc số liệu và công thức riêng, được cấu hình thành 1 mẫu báo cáo (module) độc lập. Bấm <b>Xem mẫu</b> để xem đúng mẫu sinh viên sẽ thấy. Bài chưa có mẫu sẽ không hiển thị cho sinh viên chọn làm.</div>'
-    +'<div class="alert info"><b>Nội dung bài học:</b> mỗi bài 1 file PDF (tối đa '+(typeof LC_MAX_MB!=='undefined'?LC_MAX_MB:20)+' MB), dùng chung cho cả bộ môn — giảng viên nào cũng tải lên, thay hoặc xoá được. Sinh viên xem trực tiếp trên điện thoại/máy tính bảng/laptop, không có nút tải xuống.</div>';
+  var h=''
+    +'';
   DB.courses.forEach(function(c){
     var labs=labsForCourse(c.code);
     h+='<div class="panel"><div class="panel-head"><h3>'+c.code+' — '+c.name+'</h3></div>';
@@ -5053,6 +4421,9 @@ function renderTemplates(){
 <script src="modules/skills.js"></script>
 <script src="modules/content.js"></script>
 <script src="modules/student.js"></script>
+<script src="modules/scores.js"></script>
+<script src="modules/analytics.js"></script>
+<script src="modules/live.js"></script>
 <script>
 /* ===== Cài web lên màn hình chính (PWA) =====
    Android/Chrome: bắt sự kiện beforeinstallprompt, hiện nút "Cài app".

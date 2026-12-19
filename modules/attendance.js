@@ -365,13 +365,13 @@ function renderAttendance(){
       return ga.localeCompare(gb,'vi',{numeric:true}) || String(a.name).localeCompare(String(b.name),'vi'); });
   var key=function(name,mssv,id){ return esc(attNorm(name+' '+(mssv||'')+' '+(id||''))); };
 
-  var h='<div class="sch-bar"><select onchange="S.attClass=this.value;S.attQ=\'\';renderAttendance()" style="min-width:220px;">';
-  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' ('+esc(x.course)+')</option>'; });
+  var h='<div class="sch-bar"><select class="gs-sel" onchange="S.attClass=this.value;S.attQ=\'\';renderAttendance()">';
+  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' · '+esc(x.course)+'</option>'; });
   h+='</select><input id="attQ" class="att-q" placeholder="Tìm tên hoặc MSSV…" value="'+esc(S.attQ||'')+'" oninput="attFilter(this.value)">';
   h+='<div style="flex:1"></div><button class="btn-ghost btn-sm" onclick="openAttSettings()">Cài đặt</button>';
-  if(ss.length) h+='<button class="btn-ghost btn-sm" onclick="openAttExport()">Xuất Excel</button><button class="btn-ghost btn-sm" onclick="pushAttendanceScores()">Đưa vào điểm chuyên cần</button>';
+  if(ss.length) h+='<button class="btn-ghost btn-sm" onclick="openAttExport()">Xuất Excel</button>';
   h+='</div>';
-  h+='<p class="tiny muted" style="margin:-4px 0 10px;">'+(cfg.warnOn?'Cảnh báo khi vắng từ '+cfg.warnMax+' buổi.':'Cảnh báo vắng đang tắt.')+' Sinh viên điểm danh xong sẽ hiện ngay trên bảng (tải lại trang để cập nhật). Bấm một ô để sửa.</p>';
+  h+='<p class="tiny muted" style="margin:-4px 0 10px;">'+(cfg.warnOn?'Cảnh báo khi vắng từ '+cfg.warnMax+' buổi':'Cảnh báo vắng: tắt')+'</p>';
   if(DB.attCfg && !DB.attCfg.roomSet) h+='<div class="alert warn">Chưa cài vị trí phòng thí nghiệm nên sinh viên chưa điểm danh được. '+(isAdmin()?'Bấm <b>Cài đặt</b> để lưu vị trí.':'Báo quản trị hệ thống cài đặt.')+'</div>';
   if(!ss.length){ h+='<div class="alert info">Lớp chưa có lịch. Tạo lịch ở tab <b>Lịch học</b>.</div>'; host.innerHTML=h; return; }
 

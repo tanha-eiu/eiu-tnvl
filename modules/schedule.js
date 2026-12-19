@@ -411,7 +411,7 @@ function renderSchedule(){
 function schRotationPanel(c){
   var st=S.sch, groups=sortedGroups(c.id), labs=labsForCourse(c.course);
   var tns=st.sessions.filter(function(s){return s.kind==='tn';});
-  var h='<div class="panel sc-panel"><div class="panel-head"><h3>Xoay vòng bài</h3><span class="tiny muted">Hàng = nhóm, cột = buổi thí nghiệm. Hai buổi liền nhau cùng một bài = bài làm trong 2 buổi. Ô vàng: bài đã làm ở buổi trước nhưng không liền kề.</span></div>';
+  var h='<div class="panel sc-panel"><div class="panel-head"><h3>Xoay vòng bài</h3><span class="tiny muted">Ô vàng: bài lặp lại không liền kề.</span></div>';
   if(!groups.length){ return h+'<div class="panel-body"><div class="alert info" style="margin:0;">Lớp chưa có nhóm.</div></div></div>'; }
   if(!tns.length){ return h+'<div class="panel-body"><div class="alert info" style="margin:0;">Chưa có buổi làm thí nghiệm nào.</div></div></div>'; }
   h+='<div class="panel-body flush" style="overflow-x:auto;"><table class="sc-rot"><thead><tr><th>Nhóm</th>';
@@ -443,8 +443,7 @@ function schGenerateForm(){
     +'<label class="sg-opt"><input type="radio" name="schB3" id="schTn" checked onchange="schGenPreview()"><span><b>Làm thí nghiệm</b><small>TN · BC xen kẽ từ buổi 3</small></span></label>'
     +'<label class="sg-opt"><input type="radio" name="schB3" id="schTq" onchange="schGenPreview()"><span><b>Tổng quan thiết bị</b><small>TN · BC xen kẽ từ buổi 4</small></span></label>'
     +'</div></div></div>'
-    +'<div class="sg-prev" id="schGenPrev">'+schGenPreviewHtml(false)+'</div>'
-    +'<p class="tiny muted" style="margin:8px 0 0;">Các buổi được xếp lần lượt vào 2 thứ học cố định của lớp, kèm đề xuất xoay vòng bài. Tạo xong vẫn sửa, thêm, xoá hoặc cho nghỉ từng buổi tuỳ ý.</p>';
+    +'<div class="sg-prev" id="schGenPrev">'+schGenPreviewHtml(false)+'</div>';
 }
 function schGenPreviewHtml(tq){
   var k=scheduleTemplate(tq?'b4':'b3'), h='';
@@ -505,7 +504,7 @@ function schAddOpen(){
   h+='<label>Giờ</label><div style="display:flex;gap:6px;align-items:center;"><input id="ada" type="time" value="'+esc(sug.start)+'"> – <input id="adb" type="time" value="'+esc(sug.end)+'"></div>';
   h+='<label>Điểm danh</label><label style="display:flex;gap:8px;align-items:center;color:var(--ink);"><input id="adx" type="checkbox" checked> Có điểm danh</label>';
   h+='<label>Ghi chú</label><input id="adn" value="Buổi bù" placeholder="VD: buổi bù, buổi thêm">';
-  h+='</div><p class="tiny muted" style="margin:0;">Ngày gợi ý là ngày học kế tiếp sau buổi cuối; có thể chọn bất kỳ ngày nào.</p></div>';
+  h+='</div></div>';
   h+='<div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="schAddApply()">Thêm</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
 }
@@ -692,7 +691,7 @@ function studentRouteCard(g){
     var ph=(typeof reportPhase==='function')?reportPhase(r,g):r.status;
     var cls='rt-step lab'+(curTn===String(no)?' cur':'')+(past&&r.status!=='empty'?' done':'');
     var foot;
-    if(published && r.status==='graded' && r.grade!=null) foot='<b style="color:var(--accent-text);">'+fmt20(r.grade)+'/20</b>';
+    if(published && reportFullyGraded(r)) foot='<b style="color:var(--accent-text);">'+fmt(myLabScore(n))+'/100</b>';
     else if(r.status==='empty'||!mc.listed.length) foot='<span class="muted">'+(r.status==='empty'?'':'chưa ghi tên')+'</span>';
     else foot='<span style="color:'+(mc.missing.length?'#c62828':'var(--ink-soft)')+';">'+mc.credited.length+'/'+ms.length+' tên</span>';
     return '<div class="'+cls+'"'+(can?' onclick="goReport('+JSON.stringify(n)+')"':' style="cursor:default;"')+'>'

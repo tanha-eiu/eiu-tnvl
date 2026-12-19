@@ -157,7 +157,7 @@ function svDashboard(g){
       var v=a2[k.id], cv=ca2?ca2.levels[k.id]:null;
       var seq=ev.filter(function(e){return e.levels&&e.levels[k.id]!=null;}).sort(function(x,y){return sessOrd(x.classId,x.no)-sessOrd(y.classId,y.no);}).map(function(e){return Number(e.levels[k.id]);});
       var trend=seq.length>1?(seq[seq.length-1]-seq[0]):0;
-      h+='<div class="svd-skr"><div class="svd-skn"><b>KN'+(i+1)+'</b>'+esc(k.name)+'</div>'
+      h+='<div class="svd-skr"><div class="svd-skn"><b>'+skCode(k,i)+'</b>'+esc(k.name)+'</div>'
         +'<div class="svd-bar"><span style="width:'+(v==null?0:v/3*100)+'%;background:'+(v==null?'#ccc':v>=2.3?'#2e7d32':v>=1.5?'#ef8f00':'#d84315')+'"></span>'+(cv!=null?'<i style="left:'+(cv/3*100)+'%" title="Trung bình lớp '+cv.toFixed(1)+'"></i>':'')+'</div>'
         +'<div class="svd-skv">'+(v==null?'—':v.toFixed(1))+(trend>0?'<em class="up">▲</em>':trend<0?'<em class="dn">▼</em>':'')+'</div></div>';
     });
@@ -170,13 +170,16 @@ function svDashboard(g){
   h+='</div>';
 
   /* --- hàng 5: điểm (khi GV đã công bố) --- */
-  if(published){ h+='<h3 style="margin:22px 0 10px;">Điểm</h3>'+myGradesBody(g); }
+  if(published){
+    var gr=studentRubricScore(S.user);
+    h+='<div class="svd-gradecard" onclick="svTab(\'grade\')"><div><span>Điểm báo cáo thí nghiệm</span><b class="gs-score '+gsBandCls(gr.score)+'">'+gsNum(gr.score)+'</b><em>/100 · đã chấm '+gr.labsGraded+'/'+gr.labsTotal+' bài</em></div><u>Xem chi tiết điểm →</u></div>';
+  }
   return h;
 }
 /* Bước 3 "Hoàn thành": đang viết → hoàn thành (chưa nộp) → đã nộp / đã chấm */
 function svFinStep(r, published){
   if(r.status==='returned') return {t:'Hoàn thành', s:'warn', d:'GV yêu cầu sửa'};
-  if(r.status==='graded') return {t:'Hoàn thành', s:'done', d:published&&r.grade!=null?fmt20(r.grade)+'/20':'đã chấm'};
+  if(r.status==='graded') return {t:'Hoàn thành', s:'done', d:published&&reportFullyGraded(r)?fmt(myLabScore(r.lab))+'/100':'đã chấm'};
   if(isInGrading(r.status)) return {t:'Hoàn thành', s:'done', d:'đã nộp'};
   if(r.status==='done') return {t:'Hoàn thành', s:'done', d:r.doneAt?sdVN(String(r.doneAt).slice(0,10)):'chưa nộp'};
   if(r.status==='draft') return {t:'Hoàn thành', s:'now', d:'đang viết'};
@@ -194,7 +197,7 @@ function svTodo(g){
   var rn=svRawOpenNow(); if(rn!==null) items.push(['teal','Nhập số liệu thô Bài '+rn+' trước khi hết giờ','svOpenRaw('+JSON.stringify(svNum(rn))+')']);
   labs.forEach(function(l){
     var r=ensureReport(g.id,g.course,l.no);
-    if(r.status==='returned' && r.returnDeadline && new Date(r.returnDeadline)>new Date()) items.push(['red','Sửa và nộp lại Bài '+l.no+' — hạn '+fmtDT(r.returnDeadline),'goReport('+JSON.stringify(svNum(l.no))+')']);
+    if(r.status==='returned' && r.returnDeadline && new Date(r.returnDeadline)>new Date()) items.push(['red','Giảng viên yêu cầu sửa Bài '+l.no+(r.returnNote?': “'+(r.returnNote.length>70?r.returnNote.slice(0,68)+'…':r.returnNote)+'”':'')+' — nộp lại trước '+fmtDT(r.returnDeadline),'goReport('+JSON.stringify(svNum(l.no))+')']);
     if(r.status==='draft'){ var mc=checkMembers(r); if(mc.missing.length) items.push(['amber','Bài '+l.no+': ghi đủ họ tên thành viên ('+mc.credited.length+'/'+ms.length+')','goReport('+JSON.stringify(svNum(l.no))+')']); }
   });
   if(typeof attSessions==='function'){
@@ -297,26 +300,26 @@ function svReportsTab(g){
   var allSub=labs.every(function(l){var r=reportOf(g.id,code,l.no);return r&&isInGrading(r.status);});
   var h=deadlineBanner(g);
   if(allSub) h+='<div class="alert ok"><b>Đã nộp bài cuối kỳ.</b> Toàn bộ báo cáo đã khoá. Liên hệ giảng viên nếu cần mở lại.</div>';
-  else h+='<div class="svb-tip">Bấm vào một bài để mở báo cáo. Cả nhóm cùng mở được, nội dung đồng bộ theo thời gian thực. Chỉ thành viên có tên trong ô <b>Họ tên</b> mới được tính điểm bài đó.</div>';
+  else h+='<div class="svb-tip">Chỉ thành viên có tên trong ô <b>Họ tên</b> của báo cáo được tính điểm bài đó.</div>';
   h+='<div class="svb-grid">';
   labs.forEach(function(l){
     var r=ensureReport(g.id,code,l.no), mod=getLabModule(code,l.no), mc=checkMembers(r);
     var ph=(typeof reportPhase==='function')?reportPhase(r,g):r.status;
-    var grade=published && r.status==='graded' && r.grade!=null ? fmt20(r.grade) : null;
+    var grade=published && reportFullyGraded(r) ? fmt(myLabScore(l.no)) : null;
     h+='<div class="svb-c ph-'+ph+(mod?'':' off')+'"'+(mod?' onclick="goReport('+JSON.stringify(svNum(l.no))+')"':'')+'>'
       +'<div class="svb-top"><span class="svb-n">'+esc(l.no)+'</span><span class="status '+ph+'">'+statusLabel(ph)+'</span></div>'
       +'<div class="svb-t">'+esc(mod?mod.title:l.title)+'</div>'
       +(r.status==='returned'&&r.returnDeadline?'<div class="svb-ret">Nộp lại trước '+fmtDT(r.returnDeadline)+'</div>':'')
       +'<div class="svb-meta"><span'+(mc.listed.length&&mc.missing.length?' class="bad"':mc.listed.length?' class="ok"':'')+'>'+(mc.listed.length?mc.credited.length+'/'+ms.length+' tên':'chưa ghi tên')+'</span>'
       +'<span>'+(r.lastEditAt?'sửa '+fmtDT(r.lastEditAt):'chưa mở')+'</span></div>'
-      +'<div class="svb-f">'+(grade?'<b>'+grade+'</b><small>/20</small>':r.status==='graded'?'<small>đã chấm · chưa công bố</small>':'<small>'+(mod?'Mở báo cáo →':'chưa có mẫu')+'</small>')+'</div>'
+      +'<div class="svb-f">'+(grade?'<b>'+grade+'</b><small>/100</small>':r.status==='graded'?'<small>đã chấm · chưa công bố</small>':'<small>'+(mod?'Mở báo cáo →':'chưa có mẫu')+'</small>')+'</div>'
       +'</div>';
   });
   h+='</div>';
   if(!allSub){
     var past=isPastDeadline(g);
     h+='<div class="actionbar"><div class="spacer"></div><button class="btn-gold"'+(past?' disabled':'')+' onclick="confirmSubmitAll()">'+ic('send')+'Nộp báo cáo cuối kỳ ('+labs.length+' bài)</button></div>';
-    h+='<p class="hint" style="text-align:right;">'+(past?'Đã quá hạn nộp — nút nộp bị khoá. Liên hệ giảng viên để được mở lại.':'Nộp cuối kỳ nộp toàn bộ các bài cùng lúc và khoá chỉnh sửa.')+'</p>';
+    h+='<p class="hint" style="text-align:right;">'+(past?'Đã quá hạn nộp.':'Nộp toàn bộ các bài cùng lúc · sau khi nộp không sửa được.')+'</p>';
   }
   return h;
 }
@@ -332,6 +335,7 @@ function svMarkDone(){
     gasPost('setDone',{groupId:g.id, course:g.course, lab:lab, done:true}).then(function(res){
       if(!res||!res.ok){ updateToast(tId, res&&res.error==='empty'?'Bài chưa có nội dung.':res&&res.error==='unknown-action'?'Máy chủ chưa cập nhật (cần Code.gs v14).':'Không cập nhật được — thử lại.','error'); return; }
       r.status='done'; r.doneAt=res.at; dirty=false;
+      if(typeof rtMeta==='function') rtMeta(g.id,g.course,lab,{status:'done', at:res.at});
       updateToast(tId,'Đã đánh dấu Bài '+lab+' hoàn thành.','success');
       goReport(lab);
     }).catch(function(){ updateToast(tId,'Không kết nối được máy chủ.','error'); });
@@ -345,23 +349,20 @@ function svUndone(){
   gasPost('setDone',{groupId:g.id, course:g.course, lab:lab, done:false}).then(function(res){
     if(!res||!res.ok){ updateToast(tId,'Không mở lại được — thử lại.','error'); return; }
     r.status='draft'; r.doneAt='';
+    if(typeof rtMeta==='function') rtMeta(g.id,g.course,lab,{status:'draft', at:res.at||new Date().toISOString()});
     updateToast(tId,'Bài '+lab+' trở lại trạng thái đang viết.','success');
     goReport(lab);
   }).catch(function(){ updateToast(tId,'Không kết nối được máy chủ.','error'); });
 }
-/* GV mở bài của một nhóm (từ tab Tiến độ) — xem và sửa trước khi nhóm nộp. */
+/* GV mở bài của một nhóm (từ tab Tiến độ) — CHỈ XEM, nội dung cập nhật trực tiếp. */
 function staffOpenReport(gid, lab){
   var r=reportOf(gid,(groupOf(gid)||{}).course,lab);
   if(r && isInGrading(r.status)){ showSubDetail(gid,groupOf(gid).course,lab); return; }
-  if(!confirmLeaveDirty()) return;
   closeProgressChannel();
   S.asGroup=gid; S.gradeCtx=null;
   goReport(lab);
 }
-function staffBack(){
-  if(!confirmLeaveDirty()) return;
-  goAdmin('progress');
-}
+function staffBack(){ goAdmin('progress'); }
 
 /* =====================================================================
    GV — TIẾN ĐỘ: hành trình từng bài của từng nhóm (giống trang SV)
@@ -400,7 +401,7 @@ function progJourneyBody(gs){
       +(online.length?'<span class="pj-live">'+online.map(function(x){return '<i>'+esc(x)+'</i>';}).join('')+'</span>':'<span class="muted">sửa cuối '+fmtDT(lastAt)+'</span>')+'</div>'
       +'<div class="pj-cells">'+cells+'</div></div>';
   });
-  return h+'</div><p class="hint">Bấm vào một bài để mở báo cáo của nhóm (xem và sửa được khi nhóm chưa nộp). Bài đã nộp mở ra thông tin bài nộp.</p>';
+  return h+'</div>';
 }
 
 /* ---------- CSS ---------- */
@@ -409,14 +410,16 @@ function progJourneyBody(gs){
   var st=document.createElement('style'); st.id='svCss';
   st.textContent=[
   /* thanh tab */
-  '.svt{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:6px 0 18px;padding:5px;border-radius:16px;background:var(--surface);border:1px solid var(--line-soft);}',
-  '.svt-b{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 6px;border:none;border-radius:12px;background:transparent;color:var(--ink-soft);font-size:14px;font-weight:600;cursor:pointer;}',
+  '.svt{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:6px;margin:6px 0 18px;padding:5px;border-radius:16px;background:var(--surface);border:1px solid var(--line-soft);}',
+  '.svt-b{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 4px;white-space:nowrap;min-width:0;border:none;border-radius:12px;background:transparent;color:var(--ink-soft);font-size:14px;font-weight:600;cursor:pointer;}',
   '.svt-b svg{width:19px;height:19px;flex:none;}',
   '.svt-b:hover{background:var(--surface-hover);color:var(--ink);}',
   '.svt-b.on{background:var(--accent);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12);}',
   '.svt-dot{position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:#e53935;box-shadow:0 0 0 2px var(--surface);}',
-  '@media (max-width:760px){ .svt{gap:2px;padding:4px;margin-left:-4px;margin-right:-4px;} .svt-b{flex-direction:column;gap:3px;padding:8px 2px;font-size:11px;line-height:1.15;} .svt-b svg{width:20px;height:20px;} .svt-dot{right:calc(50% - 16px);top:5px;} }',
+  '@media (max-width:760px){ .svt{gap:2px;padding:4px;margin-left:-4px;margin-right:-4px;} .svt-b{flex-direction:column;gap:3px;padding:8px 1px;font-size:10.5px;line-height:1.15;} .svt-b svg{width:20px;height:20px;} .svt-dot{right:calc(50% - 16px);top:5px;} }',
   /* dashboard */
+  '.svd-gradecard{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding:16px 20px;border-radius:16px;background:var(--paper);border:1px solid var(--line-soft);cursor:pointer;box-shadow:var(--shadow-sm);}',
+  '.svd-gradecard span{display:block;font-size:12.5px;color:var(--ink-soft);} .svd-gradecard b{font-size:30px;margin-right:6px;} .svd-gradecard em{font-style:normal;font-size:12.5px;color:var(--ink-soft);} .svd-gradecard u{text-decoration:none;color:var(--accent-text);font-size:13px;font-weight:600;}',
   '.svd-row1{display:grid;grid-template-columns:1fr 300px;gap:14px;margin-bottom:14px;}',
   '.svd-next{display:flex;gap:18px;align-items:center;padding:20px 22px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#0d47a1,#1976d2 60%,#26a69a);box-shadow:0 8px 24px rgba(13,71,161,.25);}',
   '.svd-cal{flex:none;width:84px;text-align:center;background:rgba(255,255,255,.15);border-radius:14px;padding:8px 0;display:flex;flex-direction:column;}',

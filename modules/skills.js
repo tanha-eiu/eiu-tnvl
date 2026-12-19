@@ -8,6 +8,7 @@
 var SK_LEVEL_DEFAULT=['Chưa làm được','Làm được nhưng GV phải nhắc nhiều','Tự làm được, còn lỗi nhỏ','Tự làm đúng hoàn toàn, có thể hướng dẫn bạn khác'];
 function skCfg(){ var c=DB.skillCfg||{}; return { skills:c.skills||[], levels:(c.levels&&c.levels.length===4)?c.levels:SK_LEVEL_DEFAULT }; }
 function skEvals(){ return (DB.skillEvals||[]).filter(function(e){ return !e.classAvg; }); }
+function skCode(k,i){ return (k&&k.code)?k.code:'KN'+(i+1); }
 function skRound(x){ return x==null?null:Math.round(x*100)/100; }
 function skFmt(x){ return x==null?'—':String(skRound(x)).replace('.',','); }
 /* Màu theo mức 0–3 (đỏ → vàng → xanh). */
@@ -34,15 +35,15 @@ function renderSkillsTab(){
   if(!S.skClass || !classOf(S.skClass)) S.skClass=classes[0].id;
   S.skMode=S.skMode||'grade';
   var c=classOf(S.skClass);
-  var h='<div class="sch-bar"><select onchange="skPickClass(this.value)" style="min-width:220px;">';
-  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' ('+esc(x.course)+')</option>'; });
-  h+='</select><div class="sk-seg"><button class="'+(S.skMode==='grade'?'on':'')+'" onclick="skMode(\'grade\')">Chấm theo buổi</button><button class="'+(S.skMode==='sum'?'on':'')+'" onclick="skMode(\'sum\')">Tổng hợp</button></div>';
+  var h='<div class="sch-bar"><select class="gs-sel" onchange="skPickClass(this.value)">';
+  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' · '+esc(x.course)+'</option>'; });
+  h+='</select>';
   h+='<div style="flex:1"></div>';
   if(isAdmin()) h+='<button class="btn-ghost btn-sm" onclick="skEditList()">Danh sách kỹ năng</button>';
   h+='</div>';
   host.innerHTML=h+'<div id="skBody"></div>';
   if(!skCfg().skills.length){ document.getElementById('skBody').innerHTML='<div class="alert warn">Chưa có danh sách kỹ năng. Cần Code.gs v11.</div>'; return; }
-  if(S.skMode==='grade') skRenderGrade(c); else skRenderSum(c);
+  skRenderGrade(c);
 }
 function skPickClass(v){ if(S.skDirty && !confirm('Có đánh giá chưa lưu. Bỏ và chuyển lớp?')) { renderSkillsTab(); return; } S.skClass=v; S.skNo=null; S.skDraft=null; S.skDirty=false; S.skStu=null; S.skGroup=null; S.skOpen=undefined; renderSkillsTab(); }
 function skMode(m){ if(S.skDirty && m!=='grade' && !confirm('Có đánh giá chưa lưu. Bỏ thay đổi?')) return; if(m!=='grade'){ S.skDraft=null; S.skDirty=false; } S.skMode=m; renderSkillsTab(); }
@@ -62,8 +63,8 @@ function skRenderGrade(c){
       .forEach(function(e){ S.skDraft[e.studentId]={levels:JSON.parse(JSON.stringify(e.levels||{})), note:e.note||'', had:true}; });
   }
   if(skIsMobile()){ box.innerHTML=skGradeMobile(c,s,tns,cfg,today); return; }
-  var h='<div class="sch-bar" style="margin-top:-2px;"><select onchange="skPickNo(Number(this.value))">';
-  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
+  var h='<div class="sch-bar" style="margin-top:-2px;"><select class="gs-sel" onchange="skPickNo(Number(this.value))">';
+  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · Thí nghiệm · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
   h+='</select><span class="sch-slot">'+esc(s.start)+'–'+esc(s.end)+'</span><div style="flex:1"></div>'
     +(S.skDirty?'<span class="sch-dirty">Chưa lưu</span>':'')+'<button class="btn-primary" onclick="skSave()">Lưu đánh giá</button></div>';
   h+='<div class="sk-legend">'+cfg.levels.map(function(l,i){ return '<span><b class="sk-lv l'+i+'">'+i+'</b>'+esc(l)+'</span>'; }).join('')+'</div>';
@@ -92,7 +93,7 @@ function skRenderGrade(c){
       h+='<td><input class="sk-note" value="'+esc(d.note||'')+'" placeholder="Nhận xét" oninput="skNote(\''+esc(u.id)+'\',this.value)"></td></tr>';
     });
   });
-  h+='</tbody></table></div></div><ul class="sk-hint"><li>Bấm lại mức đang chọn để bỏ chọn.</li><li>Hàng <b>cả nhóm</b> đặt cùng một mức cho mọi thành viên.</li><li>Không bắt buộc chấm đủ mọi kỹ năng.</li></ul>';
+  h+='</tbody></table></div></div>';
   box.innerHTML=h;
 }
 /* ---------- giao diện điện thoại (màn hình dọc) ----------
@@ -112,8 +113,8 @@ function skGradeMobile(c,s,tns,cfg,today){
   var chev=function(up){ return '<svg class="skm-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(up?'m6 15 6-6 6 6':'m6 9 6 6 6-6')+'"/></svg>'; };
 
   var h='<div class="skm">';
-  h+='<select class="skm-sel" onchange="skPickNo(Number(this.value))">';
-  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
+  h+='<select class="gs-sel skm-sel" onchange="skPickNo(Number(this.value))">';
+  tns.forEach(function(x){ h+='<option value="'+x.no+'"'+(x.no===S.skNo?' selected':'')+'>Buổi '+x.ord+' · Thí nghiệm · '+thuShort(sdThu(x.date))+' '+fmtDMY(x.date)+(x.date===today?' (hôm nay)':'')+'</option>'; });
   h+='</select>';
   if(groups.length>1){
     h+='<div class="skm-chips">';
@@ -208,111 +209,15 @@ function skSave(after){
 /* ---------- tổng hợp: kiểm định, radar, heatmap ---------- */
 /* Ngưỡng màu: ≥ 2,3 tốt · 1,5–2,3 đạt · < 1,5 cần hỗ trợ */
 function skBand(x){ return x==null?'na':(x>=2.3?'good':(x>=1.5?'ok':'low')); }
-function skShort(k,i){ var n=k.name.split(/[&(,]/)[0].trim(); return 'KN'+(i+1)+' '+(n.length>16?n.slice(0,15)+'…':n); }
-function skRenderSum(c){
-  var box=document.getElementById('skBody'), cfg=skCfg(), K=cfg.skills;
-  var ev=skEvals().filter(function(e){ return String(e.classId)===String(c.id); });
-  var studs=DB.users.filter(function(u){ return u.role==='student' && u.classId===c.id; }).sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'vi'); });
-  if(!ev.length){ box.innerHTML='<div class="alert info">Lớp chưa có đánh giá kỹ năng nào. Chấm ở chế độ <b>Chấm theo buổi</b>.</div>'; return; }
-  var avgC=skAvg(ev), per={};
-  studs.forEach(function(u){ per[u.id]=skAvg(ev.filter(function(e){ return e.studentId===u.id; })); });
-  var nos=[]; ev.forEach(function(e){ if(nos.indexOf(e.no)<0) nos.push(e.no); }); nos.sort(function(a,b){return a-b;});
-
-  /* --- số liệu tổng quát --- */
-  var allVals=[]; K.forEach(function(k){ if(avgC[k.id]!=null) allVals.push(avgC[k.id]); });
-  var classAvg=allVals.length?allVals.reduce(function(a,b){return a+b;},0)/allVals.length:null;
-  var weakI=-1; K.forEach(function(k,i){ if(avgC[k.id]!=null && (weakI<0 || avgC[k.id]<avgC[K[weakI].id])) weakI=i; });
-  var needHelp=studs.filter(function(u){ return K.some(function(k){ return per[u.id][k.id]!=null && per[u.id][k.id]<1.5; }); });
-
-  /* --- cảnh báo --- */
-  var alerts=[];
-  studs.forEach(function(u){
-    var mine=ev.filter(function(e){ return e.studentId===u.id; }).sort(function(a,b){ return sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no); });
-    K.forEach(function(k,i){
-      var run=0, best=0;
-      mine.forEach(function(e){ var v=e.levels[k.id]; if(v==null) return; if(v<=1){ run++; best=Math.max(best,run); } else run=0; });
-      if(best>=2) alerts.push('<b>'+esc(u.name)+'</b> · KN'+(i+1)+' ở mức ≤ 1 trong '+best+' buổi liên tiếp');
-      else if(per[u.id][k.id]!=null && per[u.id][k.id]<1.5) alerts.push('<b>'+esc(u.name)+'</b> · KN'+(i+1)+' trung bình '+skFmt(per[u.id][k.id]));
-    });
-  });
-  K.forEach(function(k,i){ if(avgC[k.id]!=null && avgC[k.id]<1.5) alerts.unshift('<b>Cả lớp</b> · KN'+(i+1)+' '+esc(k.name)+' TB '+skFmt(avgC[k.id])+' → nên hướng dẫn lại'); });
-
-  /* --- mức đạt CLO: % SV có trung bình các kỹ năng thuộc CLO ≥ 2 --- */
-  var clos=[]; K.forEach(function(k){ (k.clo||'').split(/[,;\s]+/).forEach(function(x){ if(x && clos.indexOf(x)<0) clos.push(x); }); });
-  clos.sort();
-  var cloRows=clos.map(function(cl){
-    var ks=K.filter(function(k){ return (k.clo||'').split(/[,;\s]+/).indexOf(cl)>=0; }), have=0, pass=0;
-    studs.forEach(function(u){
-      var v=ks.map(function(k){ return per[u.id][k.id]; }).filter(function(x){ return x!=null; });
-      if(!v.length) return; have++; if(v.reduce(function(a,b){return a+b;},0)/v.length>=2) pass++;
-    });
-    return {clo:cl, pct:have?Math.round(pass*100/have):null, n:have};
-  });
-
-  var h='<div class="sks-head"><div><div class="sks-t">'+esc(c.name)+'</div><div class="skm-sub">Sau '+nos.length+' buổi · '+studs.length+' sinh viên · '+ev.length+' lượt đánh giá</div></div>'
-    +'<button class="btn-ghost" onclick="skExport()">Xuất báo cáo CLO</button></div>';
-  h+='<div class="sks-tiles">'
-    +'<div><span>Trung bình lớp</span><b>'+skFmt(classAvg)+'</b><em>thang 0–3</em></div>'
-    +'<div><span>Kỹ năng yếu nhất</span><b>'+(weakI>=0?'KN'+(weakI+1):'—')+'</b><em>'+(weakI>=0?esc(K[weakI].name)+' · '+skFmt(avgC[K[weakI].id]):'')+'</em></div>'
-    +'<div><span>SV cần hỗ trợ</span><b class="'+(needHelp.length?'bad':'')+'">'+needHelp.length+'</b><em>có kỹ năng TB &lt; 1,5</em></div>'
-    +'<div><span>Đạt trung bình ≥ 2</span><b>'+studs.filter(function(u){ var v=K.map(function(k){return per[u.id][k.id];}).filter(function(x){return x!=null;}); return v.length && v.reduce(function(a,b){return a+b;},0)/v.length>=2; }).length+'/'+studs.length+'</b><em>sinh viên</em></div></div>';
-
-  /* heatmap */
-  h+='<div class="panel"><div class="panel-head"><h3>Heatmap kỹ năng</h3><span class="note">trung bình '+nos.length+' buổi · thang 0–3 · bấm tên để xem hồ sơ</span></div><div class="panel-body flush" style="overflow-x:auto;"><table class="list sks-heat"><thead><tr><th class="l" style="min-width:150px;">Sinh viên</th>';
-  K.forEach(function(k,i){ h+='<th title="'+esc(k.name)+(k.clo?' · '+esc(k.clo):'')+'">'+esc(skShort(k,i))+'</th>'; });
-  h+='</tr></thead><tbody>';
-  studs.forEach(function(u){
-    h+='<tr class="'+(S.skStu===u.id?'sel':'')+'" onclick="S.skStu=\''+esc(u.id)+'\';skRenderSum(classOf(S.skClass))"><td class="l">'+esc(u.name)+'</td>';
-    K.forEach(function(k){ var v=per[u.id][k.id]; h+='<td><span class="sks-c '+skBand(v)+'">'+(v==null?'—':skFmt(v))+'</span></td>'; });
-    h+='</tr>';
-  });
-  h+='<tr class="avg"><td class="l"><b>Trung bình lớp</b></td>';
-  K.forEach(function(k){ var v=avgC[k.id]; h+='<td><span class="sks-c '+skBand(v)+'">'+(v==null?'—':skFmt(v))+'</span></td>'; });
-  h+='</tr></tbody></table><div class="sks-legend"><span class="sks-c good">≥ 2,3 tốt</span><span class="sks-c ok">1,5–2,3 đạt</span><span class="sks-c low">&lt; 1,5 cần hỗ trợ</span></div></div></div>';
-
-  /* hồ sơ + cảnh báo + CLO */
-  if(!S.skStu || !per[S.skStu]) S.skStu=(needHelp[0]||studs[0]||{}).id;
-  var su=studs.find(function(u){ return u.id===S.skStu; });
-  var lowI=-1; if(su) K.forEach(function(k,i){ var v=per[su.id][k.id]; if(v!=null && (lowI<0 || v<per[su.id][K[lowI].id])) lowI=i; });
-  var seq=su&&lowI>=0?ev.filter(function(e){ return e.studentId===su.id && e.levels[K[lowI].id]!=null; }).sort(function(a,b){return sessOrd(a.classId,a.no)-sessOrd(b.classId,b.no);}).map(function(e){ return e.levels[K[lowI].id]; }):[];
-  h+='<div class="sks-two"><div class="panel"><div class="panel-head"><h3>Hồ sơ · '+(su?esc(su.name):'')+'</h3><select onchange="S.skStu=this.value;skRenderSum(classOf(S.skClass))">';
-  studs.forEach(function(u){ h+='<option value="'+esc(u.id)+'"'+(u.id===S.skStu?' selected':'')+'>'+esc(u.name)+'</option>'; });
-  h+='</select></div><div class="panel-body"><div style="position:relative;height:270px;"><canvas id="skRadar"></canvas></div>'
-    +(lowI>=0?'<p class="tiny muted" style="margin:8px 0 0;">Yếu nhất: KN'+(lowI+1)+' '+esc(K[lowI].name)+' — '+seq.join(' · ')+' qua '+seq.length+' buổi</p>':'')
-    +'<button class="btn-ghost btn-sm" style="margin-top:8px;" onclick="skStudentModal(\''+esc(S.skStu)+'\')">Xem chi tiết từng buổi</button></div></div>';
-  h+='<div><div class="panel"><div class="panel-head"><h3>Cảnh báo</h3><span class="note">'+alerts.length+'</span></div><div class="panel-body sks-alerts">'
-    +(alerts.length?alerts.slice(0,8).map(function(a){ return '<div>'+a+'</div>'; }).join('')+(alerts.length>8?'<div class="muted">… và '+(alerts.length-8)+' cảnh báo khác</div>':''):'<div class="muted">Chưa có sinh viên nào đáng lo.</div>')+'</div></div>';
-  h+='<div class="panel"><div class="panel-head"><h3>Mức đạt CLO</h3><span class="note">% SV có TB ≥ 2</span></div><div class="panel-body">';
-  cloRows.forEach(function(r){
-    var col=r.pct==null?'na':(r.pct>=70?'good':(r.pct>=50?'ok':'low'));
-    h+='<div class="sks-clo"><span>'+esc(r.clo)+'</span><div class="sks-bar"><i class="'+col+'" style="width:'+(r.pct||0)+'%"></i></div><b>'+(r.pct==null?'—':r.pct+'%')+'</b></div>';
-  });
-  if(!cloRows.length) h+='<div class="muted">Kỹ năng chưa gắn CLO.</div>';
-  h+='</div></div></div></div>';
-
-  /* tiến bộ theo buổi */
-  var tns=sessionsOfClass(c.id).filter(function(x){ return x.kind==='tn'; });
-  h+='<div class="panel"><div class="panel-head"><h3>Tiến bộ theo buổi</h3><span class="note">trung bình lớp</span></div><div class="panel-body flush" style="overflow-x:auto;"><table class="list sks-heat"><thead><tr><th class="l">Buổi</th>';
-  K.forEach(function(k,i){ h+='<th title="'+esc(k.name)+'">'+esc(skShort(k,i))+'</th>'; });
-  h+='</tr></thead><tbody>';
-  tns.forEach(function(x){
-    var lst=ev.filter(function(e){ return e.no===x.no; }); if(!lst.length) return;
-    var a=skAvg(lst);
-    h+='<tr><td class="l">Buổi '+x.ord+' <span class="tiny muted">'+fmtDMY(x.date)+'</span></td>';
-    K.forEach(function(k){ var v=a[k.id]; h+='<td><span class="sks-c '+skBand(v)+'">'+(v==null?'—':skFmt(v))+'</span></td>'; });
-    h+='</tr>';
-  });
-  h+='</tbody></table></div></div>';
-  box.innerHTML=h;
-  if(su) skDrawRadar('skRadar', K, [{label:su.name, data:per[su.id]},{label:'Trung bình lớp', data:avgC}], true);
-}
+function skShort(k,i){ var n=k.name.split(/[&(,]/)[0].trim(); return ''+skCode(k,i)+' '+(n.length>16?n.slice(0,15)+'…':n); }
+/* Tổng hợp kỹ năng: chuyển sang tab Phân tích kết quả (modules/analytics.js) */
 var SK_CHARTS={};
 function skDrawRadar(id, skills, sets, shortLbl){
   var el=document.getElementById(id); if(!el || typeof Chart==='undefined') return;
   if(SK_CHARTS[id]){ try{ SK_CHARTS[id].destroy(); }catch(e){} }
   var colors=[['rgba(99,91,255,.22)','#5b50e6'],['rgba(120,130,140,.10)','#9aa3ad']];
   SK_CHARTS[id]=new Chart(el,{type:'radar',
-    data:{labels:skills.map(function(k,i){ return shortLbl?'KN'+(i+1):(k.name.length>26?k.name.slice(0,25)+'…':k.name); }),
+    data:{labels:skills.map(function(k,i){ return shortLbl?''+skCode(k,i):(k.name.length>26?k.name.slice(0,25)+'…':k.name); }),
       datasets:sets.map(function(s,i){ return {label:s.label, data:skills.map(function(k){ return s.data[k.id]==null?null:skRound(s.data[k.id]); }),
         backgroundColor:colors[i%2][0], borderColor:colors[i%2][1], pointBackgroundColor:colors[i%2][1], borderWidth:2, spanGaps:true}; })},
     options:{responsive:true, maintainAspectRatio:false, animation:false,
@@ -325,7 +230,7 @@ function skStudentTable(uid, cid){
   var ss=sessionsOfClass(cid), c=classOf(cid);
   if(!ev.length) return '<p class="muted" style="margin:14px 18px;">Chưa có đánh giá.</p>';
   var h='<table class="list sk-heat"><thead><tr><th>Buổi</th><th class="l">Bài</th>';
-  cfg.skills.forEach(function(k,i){ h+='<th title="'+esc(k.name)+'">KN'+(i+1)+'</th>'; });
+  cfg.skills.forEach(function(k,i){ h+='<th title="'+esc(k.name)+'">'+skCode(k,i)+'</th>'; });
   h+='<th class="l">Nhận xét</th></tr></thead><tbody>';
   ev.forEach(function(e){
     var s=ss.find(function(x){ return x.no===e.no; });
@@ -338,7 +243,7 @@ function skStudentTable(uid, cid){
 /* Chú thích mã kỹ năng: lưới gọn, mỗi kỹ năng một ô (thay cho dòng chữ nối "·"). */
 function skKey(cfg){
   return '<div class="sk-key">'+cfg.skills.map(function(k,i){
-    return '<div><b>KN'+(i+1)+'</b><span>'+esc(k.name)+'</span>'+(k.clo?'<em>'+esc(k.clo)+'</em>':'')+'</div>'; }).join('')+'</div>';
+    return '<div><b>'+skCode(k,i)+'</b><span>'+esc(k.name)+'</span>'+(k.clo?'<em>'+esc(k.clo)+'</em>':'')+'</div>'; }).join('')+'</div>';
 }
 function skStudentModal(uid){
   modalOpen('Kỹ năng · '+esc(userName(uid)), '<div style="position:relative;height:280px;margin-bottom:6px;"><canvas id="skRadarOne"></canvas></div><div style="overflow-x:auto;">'+skStudentTable(uid,S.skClass)+'</div>', null, 900);
@@ -371,21 +276,26 @@ function skExport(){
 
 /* ---------- admin sửa danh sách kỹ năng ---------- */
 function skEditList(){
-  S.skEdit=JSON.parse(JSON.stringify(skCfg().skills));
+  S.skEdit=JSON.parse(JSON.stringify(skCfg().skills)).map(function(k,i){ if(!k.code) k.code='KN'+(i+1); return k; });
   skEditRender();
 }
 function skEditRender(){
-  var b='<p class="tiny muted" style="margin:0 0 10px;">Dùng chung cho cả bộ môn. Mã kỹ năng không đổi được sau khi tạo (để giữ các đánh giá cũ); xoá kỹ năng thì đánh giá cũ của kỹ năng đó không còn hiện.</p><table class="list"><thead><tr><th style="width:110px;">Mã</th><th>Tên kỹ năng</th><th style="width:110px;">CLO</th><th style="width:50px;"></th></tr></thead><tbody>';
+  var b='<table class="list sk-edit"><thead><tr><th style="width:110px;">Mã</th><th>Tên kỹ năng</th><th style="width:110px;">CLO</th><th style="width:44px;"></th></tr></thead><tbody>';
   S.skEdit.forEach(function(k,i){
-    b+='<tr><td class="tiny">'+esc(k.id)+'</td><td><input value="'+esc(k.name)+'" oninput="S.skEdit['+i+'].name=this.value" style="width:100%;"></td><td><input value="'+esc(k.clo||'')+'" oninput="S.skEdit['+i+'].clo=this.value" style="width:90px;"></td>'
-      +'<td><button class="btn-ghost btn-sm" onclick="S.skEdit.splice('+i+',1);skEditRender()">Xoá</button></td></tr>';
+    b+='<tr><td><input class="gs-in sk-code" maxlength="12" value="'+esc(k.code||'')+'" placeholder="VD: KN1" oninput="S.skEdit['+i+'].code=this.value.trim()"></td>'
+      +'<td><input class="sk-in" value="'+esc(k.name)+'" placeholder="Tên kỹ năng" oninput="S.skEdit['+i+'].name=this.value"></td>'
+      +'<td><input class="sk-in" value="'+esc(k.clo||'')+'" placeholder="VD: CLO5" oninput="S.skEdit['+i+'].clo=this.value"></td>'
+      +'<td><button class="btn-ghost btn-sm" title="Xoá kỹ năng" onclick="S.skEdit.splice('+i+',1);skEditRender()">×</button></td></tr>';
   });
-  b+='</tbody></table><button class="btn-ghost btn-sm" style="margin-top:10px;" onclick="S.skEdit.push({id:\'k\'+Date.now().toString(36).slice(-5),name:\'\',clo:\'\'});skEditRender()">+ Thêm kỹ năng</button>';
+  b+='</tbody></table><button class="btn-ghost btn-sm" style="margin-top:10px;" onclick="S.skEdit.push({id:\'k\'+Date.now().toString(36).slice(-6),code:\'\',name:\'\',clo:\'\'});skEditRender();var c=document.querySelectorAll(\'.sk-code\');if(c.length)c[c.length-1].focus();">+ Thêm kỹ năng</button>';
   modalOpen('Danh sách kỹ năng', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="skEditSave()">Lưu</button>', 680);
 }
 function skEditSave(){
-  var list=S.skEdit.map(function(k){ return {id:k.id, name:String(k.name||'').trim(), clo:String(k.clo||'').trim()}; });
-  if(!list.length || list.some(function(k){ return !k.name; })){ alert('Mỗi kỹ năng cần có tên, và cần ít nhất 1 kỹ năng.'); return; }
+  var list=S.skEdit.map(function(k){ return {id:k.id, code:String(k.code||'').trim(), name:String(k.name||'').trim(), clo:String(k.clo||'').trim()}; });
+  if(!list.length){ alert('Cần ít nhất 1 kỹ năng.'); return; }
+  if(list.some(function(k){ return !k.code || !k.name; })){ alert('Mỗi kỹ năng cần có mã và tên.'); return; }
+  var seen={}, dup=null; list.forEach(function(k){ var c=k.code.toUpperCase(); if(seen[c]) dup=k.code; seen[c]=1; });
+  if(dup){ alert('Mã kỹ năng "'+dup+'" bị trùng.'); return; }
   gasPost('saveSkillConfig',{skills:JSON.stringify(list)}).then(function(res){
     if(!res||!res.ok){ alert('Không lưu được.'); return; }
     closeModal(); showToast('Đã lưu danh sách kỹ năng.','success'); refreshAndRender(function(){ goAdmin('skills'); });
@@ -433,6 +343,7 @@ function studentSkillPanel(){
   '.sk-btns.sm button{width:24px;height:22px;font-size:11px;color:var(--ink-soft);}',
   '.sk-note{width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;}',
   '.sk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px;}',
+  '.sk-edit td{vertical-align:middle;} .sk-edit .gs-in{width:90px;text-align:left;font-size:13px;padding:6px 8px;} .sk-in{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:var(--paper);color:var(--ink);}',
   '.sk-heat td,.sk-heat th{text-align:center;}',
   '.sk-heat td:first-child,.sk-heat th:first-child{text-align:left;}',
   '.sk-heat td.l,.sk-heat th.l{text-align:left;}',

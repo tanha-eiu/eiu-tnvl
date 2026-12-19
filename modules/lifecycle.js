@@ -244,7 +244,7 @@ function openReturnReport(gid, course, lab){
   var b='<p style="margin:0 0 10px;">'+esc(course)+' · Bài '+lab+' · '+esc(g?g.name:gid)+'</p>'
     +'<div class="field"><label>Nhận xét, yêu cầu chỉnh sửa (sinh viên sẽ thấy)</label><textarea id="rtNote" rows="4" placeholder="Ví dụ: Tính lại sai số tuyệt đối ở bảng 2, bổ sung đơn vị."></textarea></div>'
     +'<div class="field"><label>Hạn nộp lại</label><input id="rtDl" type="datetime-local" value="'+dv+'"></div>'
-    +'<p class="tiny muted" style="margin:0;">Chỉ bài này được mở cho nhóm sửa, các bài khác vẫn khoá. Điểm hiện tại (nếu có) được lưu lại làm "điểm lần 1"; khi nhóm nộp lại, thầy chấm lại như bình thường. Quá hạn mà chưa nộp lại thì bài tự khoá.</p>';
+    +'<p class="tiny muted" style="margin:0;">Chỉ mở bài này cho nhóm sửa · quá hạn tự khoá · điểm hiện tại lưu làm điểm lần 1.</p>';
   modalOpen('Yêu cầu chỉnh sửa', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="sendReturnReport(\''+esc(gid)+'\',\''+esc(course)+'\','+lab+')">Trả bài</button>', 520);
 }
 function sendReturnReport(gid, course, lab){
@@ -273,36 +273,40 @@ function renderRawTab(){
     var cur=tns.filter(function(s){ return s.date<=today; }).pop() || tns[0];
     S.rawNo=cur?cur.no:null;
   }
-  var h='<div class="sch-bar"><select onchange="S.rawClass=this.value;S.rawNo=null;renderRawTab()" style="min-width:220px;">';
-  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' ('+esc(x.course)+')</option>'; });
+  var h='<div class="sch-bar"><select class="gs-sel" onchange="S.rawClass=this.value;S.rawNo=null;renderRawTab()">';
+  classes.forEach(function(x){ h+='<option value="'+esc(x.id)+'"'+(x.id===c.id?' selected':'')+'>'+esc(x.name)+' · '+esc(x.course)+'</option>'; });
   h+='</select>';
   if(tns.length){
-    h+='<select onchange="S.rawNo=Number(this.value);renderRawTab()">';
-    tns.forEach(function(s){ h+='<option value="'+s.no+'"'+(s.no===S.rawNo?' selected':'')+'>Buổi '+s.ord+' · '+thuShort(sdThu(s.date))+' '+fmtDMY(s.date)+(s.date===today?' (hôm nay)':'')+'</option>'; });
+    h+='<select class="gs-sel" onchange="S.rawNo=Number(this.value);renderRawTab()">';
+    tns.forEach(function(s){ h+='<option value="'+s.no+'"'+(s.no===S.rawNo?' selected':'')+'>Buổi '+s.ord+' · Thí nghiệm · '+thuShort(sdThu(s.date))+' '+fmtDMY(s.date)+(s.date===today?' (hôm nay)':'')+'</option>'; });
     h+='</select>';
   }
   h+='<div style="flex:1"></div><button class="btn-ghost btn-sm" onclick="refreshAndRender(function(){goAdmin(\'raw\');})">Tải lại</button>';
   h+='<button class="btn-primary btn-sm" onclick="rawConfirmAll()">Xác nhận tất cả</button></div>';
   if(!tns.length){ host.innerHTML=h+'<div class="alert info">Lớp chưa có lịch. Tạo lịch ở tab <b>Lịch học</b>.</div>'; return; }
   var s=tns.find(function(x){return x.no===S.rawNo;});
-  h+='<p class="tiny muted" style="margin:-4px 0 10px;">Sinh viên chỉ nhập được số liệu thô trong giờ buổi này ('+esc(s.start)+'–'+esc(s.end)+'). Hết giờ hệ thống tự khoá; thầy xác nhận sớm hơn thì khoá ngay. Cần đo lại thì bấm <b>Mở lại</b>.</p>';
+  h+='<p class="tiny muted" style="margin:-4px 0 10px;">Thời gian nhập: '+esc(s.start)+'–'+esc(s.end)+' · tự khoá khi hết giờ</p>';
 
   var rot=(c.rotation||{})[String(s.no)]||{};
-  var groups=sortedGroups(c.id);
+  var groups=sortedGroups(c.id), watch=[];
   h+='<div class="panel"><div class="panel-body flush"><table class="list"><thead><tr><th style="width:110px;">Nhóm</th><th>Bài</th><th style="width:150px;">Số liệu thô</th><th style="width:230px;">Tình trạng</th><th style="width:250px;"></th></tr></thead><tbody>';
   if(!groups.length) h+='<tr><td colspan="5" class="muted">Lớp chưa có nhóm.</td></tr>';
   groups.forEach(function(g){
     var lab=rot[g.id];
     if(lab===undefined||lab===''){ h+='<tr><td><b>'+esc(g.name)+'</b></td><td colspan="4" class="muted">Chưa xếp bài cho buổi này</td></tr>'; return; }
     var r=ensureReport(g.id,c.course,Number(lab)), keys=rawKeysFor(c.course,lab), ri=rawInfo(r,g,lab);
-    var n=r.rawCount||0, tot=keys.length;
+    var lk=g.id+'-'+c.course+'-'+lab, lv=RAW_LIVE[lk]||{};
+    watch.push({path:'reports/'+lk+'/rawLive', cb:function(v){ (RAW_LIVE[lk]=RAW_LIVE[lk]||{}).raw=v; rawLiveRerender(); }});
+    watch.push({path:'reports/'+lk+'/presence', cb:function(v){ (RAW_LIVE[lk]=RAW_LIVE[lk]||{}).pres=v; rawLiveRerender(); }});
+    var n=(lv.raw&&lv.raw.n!=null&&r.rawState!=='confirmed')?Math.max(lv.raw.n, 0):(r.rawCount||0), tot=keys.length;
+    var who=[]; Object.keys(lv.pres||{}).forEach(function(id){ var pn=lv.pres[id]&&lv.pres[id].name; if(pn&&who.indexOf(pn)<0) who.push(pn); });
     var st = r.rawState==='confirmed' ? '<span class="status rawdone">Đã xác nhận '+fmtDT(r.rawAt).split(' ').pop()+'</span>'
       : ri.state==='reopened' ? '<span class="status draft">Mở lại đến '+fmtDT(r.rawOpenUntil)+'</span>'
       : ri.state==='open' ? '<span class="status submitted">Đang nhập</span>'
       : ri.state==='auto' ? '<span class="status rawdone">Tự khoá khi hết giờ</span>'
       : ri.state==='before' ? '<span class="status empty">Chưa đến giờ</span>'
       : '<span class="status empty">—</span>';
-    h+='<tr><td><b>'+esc(g.name)+'</b></td><td>'+esc(labTitle(c.course,lab))+'</td>'
+    h+='<tr><td><b>'+esc(g.name)+'</b>'+(who.length?'<div class="raw-who">● '+who.map(esc).join(', ')+'</div>':'')+'</td><td>'+esc(labTitle(c.course,lab))+'</td>'
       +'<td>'+(tot?'<div class="lc-bar"><i style="width:'+Math.round(n*100/tot)+'%"></i></div><span class="tiny">'+n+'/'+tot+' ô</span>':'<span class="tiny muted">bài chưa định nghĩa ô số liệu thô</span>')+'</td>'
       +'<td>'+st+'</td><td style="text-align:right;white-space:nowrap;">'
       +'<button class="btn-ghost btn-sm" onclick="rawView(\''+esc(g.id)+'\','+JSON.stringify(lab)+')">Xem</button> '
@@ -311,6 +315,18 @@ function renderRawTab(){
   });
   h+='</tbody></table></div></div>';
   host.innerHTML=h;
+  if(typeof liveWatch==='function') liveWatch('raw', watch);
+}
+/* v16: số ô đã nhập / ai đang nhập — vẽ lại bảng khi có thay đổi (gộp 300 ms) */
+var RAW_LIVE={}, RAW_LIVE_T=null;
+function rawLiveRerender(){
+  if(RAW_LIVE_T) return;
+  RAW_LIVE_T=setTimeout(function(){
+    RAW_LIVE_T=null;
+    if(S.adminTab!=='raw' || S.lab!=null) { if(typeof liveUnwatch==='function') liveUnwatch('raw'); return; }
+    var a=document.activeElement; if(a && a.tagName==='SELECT' && document.getElementById('adminBody').contains(a)){ rawLiveRerender(); return; }
+    var y=window.scrollY; renderRawTab(); window.scrollTo(0,y);
+  },300);
 }
 function rawConfirm(gid, lab, silent){
   var g=groupOf(gid);
@@ -342,7 +358,7 @@ function rawReopenAsk(gid, lab){
   var p2=function(n){return n<10?'0'+n:''+n;}, dv=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T17:00';
   b+='</div><div class="raw-until"><label>Hoặc mở đến thời điểm cụ thể (VD: buổi sau làm tiếp)</label>'
     +'<div><input type="datetime-local" id="rawUntil" value="'+dv+'"><button class="btn-primary" onclick="rawReopenAt(\''+esc(gid)+'\','+esc(JSON.stringify(lab))+')">Mở đến lúc này</button></div></div>';
-  b+='<p class="tiny muted" style="margin:10px 0 0;">Trong thời gian mở lại, nhóm nhập/sửa được số liệu thô kể cả ngoài giờ buổi học. Hết thời gian thì tự khoá lại. Mở lại cũng huỷ trạng thái "đã xác nhận".</p>';
+  b+='<p class="tiny muted" style="margin:10px 0 0;">Hết thời gian mở lại sẽ tự khoá.</p>';
   modalOpen('Mở lại số liệu thô', b, null, 460);
 }
 function rawReopenAt(gid, lab){
@@ -372,7 +388,7 @@ function rawView(gid, lab){
     var f=(data&&data.fields)||{};
     d.querySelectorAll('input[data-f]').forEach(function(i){
       var k=i.dataset.f, sp=document.createElement('span');
-      sp.textContent=f[k]==null?'':f[k];
+      sp.textContent=f[k]==null?'':f[k]; sp.setAttribute('data-k',k);
       sp.className=keys.indexOf(k)>=0?'lc-v raw':'lc-v';
       i.replaceWith(sp);
     });
@@ -382,7 +398,12 @@ function rawView(gid, lab){
     });
     var body=document.querySelector('#modalHost .modal-body');
     if(!body) return;
-    body.innerHTML='<p class="tiny muted" style="margin:0 0 10px;">Ô viền xanh là số liệu thô. '+(data?'':'Nhóm chưa lưu nội dung nào.')+'</p><div class="lc-view">'+parts.map(function(p){return p.outerHTML;}).join('')+'</div>';
+    body.innerHTML='<p class="tiny muted" style="margin:0 0 10px;">Ô viền xanh: số liệu thô'+(data?'':' · nhóm chưa lưu nội dung')+'</p><div class="lc-view">'+parts.map(function(p){return p.outerHTML;}).join('')+'</div>';
+    if(typeof liveWatch==='function') liveWatch('rawview', [{path:'reports/'+gid+'-'+g.course+'-'+lab+'/fields', cb:function(all){
+      var box=document.querySelector('#modalHost .lc-view'); if(!box){ liveUnwatch('rawview'); return; }
+      Object.keys(all||{}).forEach(function(id){ var e=all[id]; if(!e||e.kind!=='input') return;
+        var sp=box.querySelector('[data-k="'+e.key+'"]'); if(sp && sp.textContent!==String(e.value)){ sp.textContent=e.value; sp.classList.add('lc-flash'); setTimeout(function(){ sp.classList.remove('lc-flash'); },900); } });
+    }}]);
   });
 }
 
@@ -404,6 +425,8 @@ function rawView(gid, lab){
   '.lc-bar{display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--line-soft);margin-right:6px;vertical-align:middle;overflow:hidden;}',
   '.lc-bar i{display:block;height:100%;background:#00897b;}',
   '.lc-view{overflow-x:auto;}',
+  '.raw-who{font-size:11.5px;color:#2e7d32;font-weight:600;margin-top:2px;}',
+  '.lc-v.lc-flash{background:rgba(255,193,7,.45)!important;transition:background .3s;}',
   '.lc-view table.data{margin-bottom:12px;}',
   '.lc-v{display:inline-block;min-width:36px;padding:2px 4px;}',
   '.lc-v.raw{box-shadow:inset 0 0 0 2px rgba(0,137,123,.55);border-radius:4px;font-weight:600;}',

@@ -1,7 +1,7 @@
 /* Số phiên bản của file này. Giao diện đọc số này để biết Apps Script đã được
    dán lại và deploy chưa — nếu còn bản cũ thì báo thẳng trên màn hình thay vì
    âm thầm thiếu dữ liệu. TĂNG SỐ NÀY mỗi lần sửa Code.gs. */
-var GAS_VER = 14;
+var GAS_VER = 21;
 
 /* ===================== KHỞI TẠO (chạy 1 lần) ===================== */
 function initializeSheets(){
@@ -18,6 +18,7 @@ function initializeSheets(){
   setupSheet(ss,'Config',['key','value']);
   setupSheet(ss,'Skills',SKILL_COLS);
   setupSheet(ss,'LabContent',LC_COLS);
+  setupSheet(ss,'Deductions',DED_COLS);
 
   var users = ss.getSheetByName('Users');
   if (users.getLastRow() < 2) {
@@ -42,16 +43,138 @@ function setupSheet(ss, name, headers){
 /* ===================== ĐIỂM VÀO WEB APP ===================== */
 function doGet(e){
   var p = e.parameter || {};
-  return jsonOut(route(p.action, p));
+  return jsonOut(handle(p.action, p));
 }
 function doPost(e){
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return jsonOut({error:'Bad JSON'}); }
-  return jsonOut(route(body.action, body));
+  return jsonOut(handle(body.action, body));
 }
 function jsonOut(obj){
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+/* =====================================================================
+   v15 — CỔNG VÀO MỌI YÊU CẦU: xác thực token + khoá ghi
+   1) TOKEN: đăng nhập đúng mật khẩu thì máy chủ cấp token có chữ ký (HMAC).
+      Mọi yêu cầu sau phải kèm token; máy chủ lấy người dùng TỪ TOKEN, không
+      tin "uid" trình duyệt gửi lên nữa → không giả danh được người khác.
+   2) PHÂN QUYỀN chung: thao tác của giảng viên chỉ GV/admin gọi được; SV chỉ
+      thao tác trên nhóm của chính mình.
+   3) KHOÁ GHI (LockService): mọi thao tác ghi chạy lần lượt, không ghi đè nhau.
+   ===================================================================== */
+var PUBLIC_ACTIONS = { ping:1, login:1 };
+var READ_ACTIONS   = { ping:1, login:1, bootstrap:1, getReport:1, makeupOptions:1 };
+var STAFF_ACTIONS  = { saveGrade:1, saveAssess:1, importStudents:1, addAccount:1, deleteAccount:1, addClass:1, editClass:1,
+  deleteClass:1, addGroup:1, addMember:1, addMembers:1, publishGrades:1, removeMember:1, unlockReport:1, renameGroup:1,
+  deleteGroup:1, saveSchedule:1, setAttendance:1, saveAttendConfig:1, saveClassAttend:1, rawConfirm:1, rawReopen:1,
+  returnReport:1, saveSkills:1, saveSkillConfig:1, uploadContent:1, deleteContent:1,
+  addDeduction:1, delDeduction:1, setCoTeachers:1 };
+var USER_WRITE_ACTIONS = { importStudents:1, addAccount:1, deleteAccount:1, addMember:1, addMembers:1, removeMember:1,
+  deleteGroup:1, deleteClass:1, editClass:1, addGroup:1, renameGroup:1 };
+var TOKEN_DAYS = 14;
+
+/* v20 — PHẠM VI CỦA GIẢNG VIÊN: GV làm được mọi việc như admin nhưng chỉ trên
+   lớp mình phụ trách (cùng nhóm, sinh viên, báo cáo của lớp đó). Admin không bị
+   giới hạn. Mỗi thao tác chỉ ra lớp nó tác động; không thuộc lớp của GV → từ chối.
+   Ngoại lệ dùng chung cả bộ môn: học liệu bài (uploadContent/deleteContent). */
+function teacherScopeOK(action, p, caller){
+  var clsOfGroup = function(gid){ var g = readSheet('Groups').filter(function(x){ return String(x.id)===String(gid); })[0]; return g ? g.classId : null; };
+  var clsOfUser  = function(uid){ var u = usersCached().filter(function(x){ return String(x.id)===String(uid); })[0];
+    if (!u) return null; if (u.role!=='student') return '__staff__'; return (u.groupId && clsOfGroup(u.groupId)) || u.classId || ''; };
+  var own = function(cid){ if (cid==='') return true;               /* SV chưa có lớp: GV nào cũng xếp được */
+    if (!cid || cid==='__staff__') return false; var c = classById(cid); return !!(c && canManageClass(caller, c)); };
+  switch(action){
+    case 'getReport': case 'saveGrade': case 'returnReport': case 'unlockReport': case 'rawConfirm': case 'rawReopen':
+    case 'addMembers':
+      return own(clsOfGroup(p.groupId));
+    case 'renameGroup': case 'deleteGroup':
+      return own(clsOfGroup(p.id));
+    case 'publishGrades': case 'saveSchedule': case 'saveClassAttend': case 'saveSkills': case 'addGroup': case 'importStudents':
+      return !p.classId || own(p.classId) || (action==='importStudents' && p.newClass);
+    case 'addAccount':
+      return p.role==='teacher' ? false : own(p.classId||'') ;
+    case 'removeMember':
+      return own(clsOfUser(p.userId));
+    case 'deleteAccount':
+      return own(clsOfUser(p.id));
+    case 'saveAssess':
+      var rows = parseJSONSafe(p.rows, []) || [];
+      return rows.every(function(r){ return own(clsOfUser(r.studentId)); });
+    case 'deleteClass':                               /* GV phụ không xoá được lớp */
+      var dc = classById(p.id||p.classId); return !!(dc && String(dc.teacherId||'')===String(caller.id));
+    case 'saveSkillConfig': case 'saveAttendConfig':
+      return false;                                   /* cài đặt chung của bộ môn: chỉ admin */
+  }
+  return true;
+}
+
+function handle(action, p){
+  p = p || {};
+  if (!PUBLIC_ACTIONS[action]){
+    var uid = verifyToken(p.token);
+    if (!uid) return { ok:false, error:'auth' };
+    p.uid = uid;                                   /* ghi đè mọi uid tự khai */
+    var caller = callerOf(p);
+    if (!caller){ usersCacheClear(); caller = callerOf(p); }   /* tài khoản mới thêm tay vào sheet */
+    if (!caller) return { ok:false, error:'auth' };
+    if (STAFF_ACTIONS[action] && !isStaffU(caller)) return { ok:false, error:'forbidden' };
+    if (caller.role==='teacher' && !teacherScopeOK(action, p, caller)) return { ok:false, error:'forbidden' };
+    if (!isStaffU(caller) && p.groupId!==undefined && p.groupId!==null && p.groupId!==''
+        && String(p.groupId)!==String(caller.groupId)) return { ok:false, error:'forbidden' };
+  }
+  if (READ_ACTIONS[action]){
+    CACHE_READ = (action==='bootstrap' || action==='makeupOptions');
+    try { return route(action, p); } finally { CACHE_READ = false; }
+  }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { ok:false, error:'busy' };
+  try {
+    var res = route(action, p);
+    if (USER_WRITE_ACTIONS[action]) usersCacheClear();
+    bumpSheets(WRITE_SHEETS[action] || null);     /* null = mọi bảng (thao tác hiếm) */
+    return res;
+  } finally { lock.releaseLock(); }
+}
+
+/* ---- token có chữ ký: base64(uid) . hạn (ms) . HMAC-SHA256 ---- */
+function tokenSecret(){
+  var props = PropertiesService.getScriptProperties();
+  var s = props.getProperty('TOKEN_SECRET');
+  if (!s){ s = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('TOKEN_SECRET', s); }
+  return s;
+}
+function tokenSign(body){
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, tokenSecret())).replace(/=+$/,'');
+}
+function makeToken(uid){
+  var body = Utilities.base64EncodeWebSafe(String(uid)).replace(/=+$/,'') + '.' + (Date.now() + TOKEN_DAYS*86400000);
+  return body + '.' + tokenSign(body);
+}
+function verifyToken(t){
+  if (!t || typeof t!=='string') return null;
+  var parts = t.split('.'); if (parts.length!==3) return null;
+  var body = parts[0]+'.'+parts[1];
+  if (tokenSign(body)!==parts[2]) return null;
+  if (!(Number(parts[1]) > Date.now())) return null;
+  try { return Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0] + '==='.slice((parts[0].length+3)%4))).getDataAsString(); }
+  catch(e){ return null; }
+}
+/* Đổi khoá ký → mọi token cũ hết hiệu lực (VD khi lộ mật khẩu). Chạy tay trong trình soạn. */
+function resetAllLogins(){ PropertiesService.getScriptProperties().deleteProperty('TOKEN_SECRET'); }
+
+/* ---- danh sách người dùng: cache 5 phút để mỗi yêu cầu không phải đọc lại sheet ---- */
+function usersCached(){
+  var cache = CacheService.getScriptCache(), hit = cache.get('users_v15');
+  if (hit){ try { return JSON.parse(hit); } catch(e){} }
+  var list = readSheet('Users').map(function(u){
+    return { id:u.id, name:u.name, email:u.email, role:u.role, groupId:u.groupId, classId:u.classId, mssv:u.mssv };
+  });
+  var js = JSON.stringify(list);
+  if (js.length < 95000) cache.put('users_v15', js, 300);
+  return list;
+}
+function usersCacheClear(){ try { CacheService.getScriptCache().remove('users_v15'); } catch(e){} }
+
 function route(action, p){
   switch(action){
     case 'ping':            return { ok:true, ver:GAS_VER, time:new Date().toISOString() };
@@ -70,7 +193,7 @@ function route(action, p){
     case 'editClass':        return doEditClass(p);
     case 'deleteClass':      return doDeleteClass(p);
     case 'addGroup':         return doAddGroup(p);
-    case 'addMember':        return doAddMember(p.userId, p.groupId);
+    case 'addMember':        return doAddMember(p);
     case 'addMembers':       return doAddMembers(p);
     case 'publishGrades':    return doPublishGrades(p);
     case 'removeMember':     return doRemoveMember(p.userId);
@@ -94,22 +217,129 @@ function route(action, p){
     case 'saveSkillConfig':  return doSaveSkillConfig(p);
     case 'uploadContent':    return doUploadContent(p);
     case 'deleteContent':    return doDeleteContent(p);
+    case 'addDeduction':     return doAddDeduction(p);
+    case 'delDeduction':     return doDelDeduction(p);
+    case 'setCoTeachers':    return doSetCoTeachers(p);
     default: return { error:'Unknown action: '+action };
   }
 }
 
 /* ===================== TIỆN ÍCH ĐỌC/GHI SHEET ===================== */
+/* =====================================================================
+   v16 — BỘ NHỚ TẠM CHO THAO TÁC ĐỌC
+   Thao tác đọc (bootstrap, makeupOptions) lấy bảng từ CacheService nếu bảng
+   chưa đổi; mỗi thao tác ghi đổi "phiên bản" của đúng các bảng nó ghi, nên
+   lần đọc sau tự lấy dữ liệu mới. Thao tác ghi luôn đọc thẳng từ Sheets.
+   ===================================================================== */
+var CACHE_READ = false;
+var ALL_SHEETS = ['Users','Classes','Groups','Reports','Sessions','Attendance','Absences','Makeups','Config','Skills','LabContent','Assess','Deductions'];
+var WRITE_SHEETS = {
+  saveDraft:['Reports'], setDone:['Reports'], submitAll:['Reports'], saveGrade:['Reports'], unlockReport:['Reports'],
+  rawConfirm:['Reports'], rawReopen:['Reports'], returnReport:['Reports'], resubmitReport:['Reports'],
+  checkIn:['Attendance'], setAttendance:['Attendance'], reportAbsence:['Absences'],
+  registerMakeup:['Makeups','Attendance'], cancelMakeup:['Makeups','Attendance'],
+  saveSkills:['Skills'], saveClassAttend:['Classes'], saveAttendConfig:['Config'], saveSkillConfig:['Config'],
+  uploadContent:['LabContent','Config'], deleteContent:['LabContent'], saveAssess:['Assess'],
+  addAccount:['Users'], addMember:['Users'], addMembers:['Users'], removeMember:['Users'],
+  renameGroup:['Groups'], publishGrades:['Classes'],
+  addDeduction:['Deductions'], delDeduction:['Deductions'], setCoTeachers:['Classes']
+};
+function sheetVer(c, name){ return c.get('ver:'+name) || '0'; }
+function bumpSheets(names){
+  try {
+    var c = CacheService.getScriptCache(), o = {}, v = String(Date.now()) + Math.random().toString(36).slice(2,6);
+    (names || ALL_SHEETS).forEach(function(n){ o['ver:'+n] = v; });
+    c.putAll(o, 21600);
+  } catch(e){}
+}
+function encRows(rows){
+  return rows.map(function(r){ var o = {}; Object.keys(r).forEach(function(k){ var v = r[k]; o[k] = (v instanceof Date) ? { $d: v.getTime() } : v; }); return o; });
+}
+function decRows(rows){
+  return rows.map(function(r){ Object.keys(r).forEach(function(k){ var v = r[k]; if (v && typeof v==='object' && v.$d!==undefined) r[k] = new Date(v.$d); }); return r; });
+}
+function cachedRows(name, tag, build){
+  if (!CACHE_READ) return build();
+  var c, key;
+  try {
+    c = CacheService.getScriptCache(); key = 'rs:'+name+':'+tag+':'+sheetVer(c, name);
+    var head = c.get(key);
+    if (head){
+      var n = Number(head), ks = []; for (var i=0;i<n;i++) ks.push(key+'#'+i);
+      var got = c.getAll(ks), js = '';
+      for (var j=0;j<n;j++){ if (got[key+'#'+j]==null){ js = null; break; } js += got[key+'#'+j]; }
+      if (js) return decRows(JSON.parse(js));
+    }
+  } catch(e){}
+  var rows = build();
+  try {
+    var s = JSON.stringify(encRows(rows));
+    if (s.length < 900000){
+      var parts = {}, m = Math.ceil(s.length/90000) || 1;
+      for (var p=0;p<m;p++) parts[key+'#'+p] = s.slice(p*90000,(p+1)*90000);
+      parts[key] = String(m);
+      c.putAll(parts, 600);
+    }
+  } catch(e){}
+  return rows;
+}
+
 function readSheet(name){
+  return cachedRows(name, 'all', function(){ return readSheetRaw(name); });
+}
+function readSheetRaw(name){
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   var values = sh.getDataRange().getValues();
   var headers = values[0];
-  return values.slice(1)
+  return joinBigParts(values.slice(1)
     .filter(function(r){ return r[0] !== ''; })
     .map(function(r){
       var o = {};
       headers.forEach(function(h,i){ o[h] = r[i]; });
       return o;
+    }));
+}
+
+/* =====================================================================
+   v15 — CHIA NHỎ DỮ LIỆU LỚN
+   Mỗi ô Google Sheets chứa tối đa 50.000 ký tự. Báo cáo dài (nhiều công thức,
+   đoạn văn) có thể vượt → lưu thất bại. Nay cột lớn (dataJSON, contribJSON,
+   rawJSON) được chia thành nhiều ô: dataJSON, dataJSON__2, dataJSON__3…
+   (cột phụ tự thêm). Phần sau có tiền tố "~" để Sheets không hiểu nhầm thành
+   số hay công thức. Đọc ra thì ghép lại như cũ.
+   ===================================================================== */
+var BIG_COLS = { dataJSON:1, contribJSON:1, rawJSON:1 };
+var BIG_CHUNK = 45000;
+function bigBase(h){ var m = /^(.+)__(\d+)$/.exec(String(h)); return (m && BIG_COLS[m[1]]) ? m[1] : null; }
+function joinBigParts(rows){
+  rows.forEach(function(o){
+    var parts = {};
+    Object.keys(o).forEach(function(k){
+      var b = bigBase(k); if (!b) return;
+      var v = o[k]; delete o[k];
+      if (v!=='' && v!=null) (parts[b] = parts[b] || []).push([Number(k.split('__')[1]), String(v).replace(/^~/,'')]);
     });
+    Object.keys(parts).forEach(function(b){
+      parts[b].sort(function(x,y){ return x[0]-y[0]; });
+      o[b] = String(o[b]==null?'':o[b]) + parts[b].map(function(x){ return x[1]; }).join('');
+    });
+  });
+  return rows;
+}
+/* Tách patch: cột lớn → phần chính + các phần phụ; xoá phần phụ thừa của lần lưu trước. */
+function splitBigPatch(sheetName, patch){
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  var headers = sh.getRange(1,1,1,Math.max(sh.getLastColumn(),1)).getValues()[0];
+  var out = {}, need = [];
+  Object.keys(patch).forEach(function(k){
+    if (!BIG_COLS[k] || typeof patch[k]!=='string'){ out[k] = patch[k]; return; }
+    var s = patch[k], n = Math.max(1, Math.ceil(s.length / BIG_CHUNK));
+    out[k] = s.slice(0, BIG_CHUNK);
+    for (var j=2; j<=n; j++){ out[k+'__'+j] = '~' + s.slice((j-1)*BIG_CHUNK, j*BIG_CHUNK); need.push(k+'__'+j); }
+    headers.forEach(function(h){ var m = /^(.+)__(\d+)$/.exec(String(h)); if (m && m[1]===k && Number(m[2])>n) out[h] = ''; });
+  });
+  if (need.length) ensureCols(sheetName, need);
+  return out;
 }
 /* Số thứ tự cột 'deadline' trên sheet Classes (1-indexed).
    Sheet cũ chưa có cột này thì TỰ THÊM header ở cuối — không phải sửa tay. */
@@ -165,7 +395,7 @@ function ensureContribCol(){
 function ensureScoreCols(){
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Reports');
   var headers = sh.getRange(1,1,1,Math.max(sh.getLastColumn(),1)).getValues()[0];
-  ['scSkills','scResults'].forEach(function(h){
+  ['scPrep','scSkills','scResults'].forEach(function(h){
     if (headers.indexOf(h) < 0){
       var col = sh.getLastColumn()+1;
       sh.getRange(1,col).setValue(h);
@@ -234,13 +464,19 @@ function classDeadlineOf(classId){
    Hàm này gom các cột cần đọc thành những đoạn liền nhau rồi đọc từng đoạn,
    nên với bảng Reports chỉ tốn 2 lần đọc và bỏ hẳn cột dataJSON. */
 function readSheetSkip(name, skipHeaders){
+  return cachedRows(name, 'skip-'+skipHeaders.join(','), function(){ return readSheetSkipRaw(name, skipHeaders); });
+}
+function readSheetSkipRaw(name, skipHeaders){
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
   if (lastRow < 2 || lastCol < 1) return [];
   var headers = sh.getRange(1,1,1,lastCol).getValues()[0];
 
   var want = [];
-  for (var c=0; c<lastCol; c++) if (skipHeaders.indexOf(headers[c]) < 0) want.push(c);
+  for (var c=0; c<lastCol; c++){
+    var hb = bigBase(headers[c]);
+    if (skipHeaders.indexOf(headers[c]) < 0 && !(hb && skipHeaders.indexOf(hb) >= 0)) want.push(c);
+  }
   if (!want.length) return [];
 
   var runs = [], start = want[0], prev = want[0];
@@ -261,7 +497,7 @@ function readSheetSkip(name, skipHeaders){
   });
 
   var firstHeader = headers[want[0]];
-  return rows.filter(function(o){ return o[firstHeader] !== ''; });
+  return joinBigParts(rows.filter(function(o){ return o[firstHeader] !== ''; }));
 }
 
 function findRowIndex(name, matchFn){
@@ -288,7 +524,7 @@ function doUnlockReport(p){
 function callerOf(p, users){
   var id = p && p.uid ? String(p.uid) : '';
   if (!id) return null;
-  var list = users || readSheet('Users');
+  var list = users || usersCached();
   return list.filter(function(u){ return String(u.id)===id; })[0] || null;
 }
 function isAdminU(u){ return !!(u && u.role==='admin'); }
@@ -297,7 +533,8 @@ function isStaffU(u){ return !!(u && (u.role==='admin' || u.role==='teacher')); 
 function canManageClass(u, cls){
   if (!u || !cls) return false;
   if (isAdminU(u)) return true;
-  return u.role==='teacher' && String(cls.teacherId||'')===String(u.id);
+  if (u.role!=='teacher') return false;
+  return String(cls.teacherId||'')===String(u.id) || coTeachersOf(cls).indexOf(String(u.id))>=0;
 }
 function classById(id){
   return readSheet('Classes').filter(function(c){ return String(c.id)===String(id); })[0] || null;
@@ -319,7 +556,7 @@ function ensureCols(sheetName, names){
   headers.forEach(function(h,i){ if (h!=='') map[h] = i+1; });
   return map;
 }
-var CLASS_EXTRA_COLS = ['teacherId','labDay','labStart','labEnd','repDay','repStart','repEnd','firstDate','rotationJSON','attJSON'];
+var CLASS_EXTRA_COLS = ['coTeachers','teacherId','labDay','labStart','labEnd','repDay','repStart','repEnd','firstDate','rotationJSON','attJSON'];
 
 /* Ngày giờ lưu dạng chữ. Gõ "2026-12-23" hay "07:30" vào ô, Google Sheets tự
    đổi thành kiểu ngày/giờ rồi trả về Date — lệch múi giờ và sai định dạng. Dấu
@@ -340,7 +577,7 @@ function doLogin(id, pass){
     return String(x.id)===String(id) && String(x.pass)===String(pass);
   });
   if (!u) return { ok:false };
-  return { ok:true, user:{ id:u.id, name:u.name, email:u.email, role:u.role,
+  return { ok:true, token: makeToken(u.id), user:{ id:u.id, name:u.name, email:u.email, role:u.role,
     groupId: u.groupId || null, classId: u.classId || null } };
 }
 function doAddAccount(p){
@@ -396,7 +633,7 @@ function doBootstrap(p){
   var visClass = {};
   classesAll.forEach(function(c){
     if (role==='admin') visClass[c.id] = true;
-    else if (role==='teacher' && String(c.teacherId||'')===String(caller.id)) visClass[c.id] = true;
+    else if (role==='teacher' && canManageClass(caller, c)) visClass[c.id] = true;
   });
   if (role==='student'){
     var myG = groupsAll.filter(function(g){ return String(g.id)===String(caller.groupId); })[0];
@@ -414,8 +651,8 @@ function doBootstrap(p){
   var users = all.filter(function(u){
     if (role==='admin') return true;
     if (String(u.id)===String(caller.id)) return true;
-    if (u.role==='student') return visClass[u.classId] || visGroup[u.groupId];
-    if (u.role==='teacher') return !!classTeacher[u.id];   /* tên GV phụ trách lớp mình */
+    if (u.role==='student') return visClass[u.classId] || visGroup[u.groupId] || (isStaff && !u.classId && !u.groupId);   /* GV thấy SV chưa có lớp để xếp lớp */
+    if (u.role==='teacher') return isStaff || !!classTeacher[u.id];   /* GV thấy danh sách GV để chọn GV phụ */
     return false;
   }).map(function(u){
     /* MSSV trùng mật khẩu: chỉ kèm cho giảng viên/quản trị. */
@@ -433,7 +670,7 @@ function doBootstrap(p){
       /* đổi Date -> chuỗi ISO cho giao diện; ô trống thì trả '' */
       deadline: c.deadline ? new Date(c.deadline).toISOString() : '',
       published: c.published ? new Date(c.published).toISOString() : '',
-      teacherId: c.teacherId || '',
+      teacherId: c.teacherId || '', coTeachers: coTeachersOf(c),
       labDay: c.labDay===''||c.labDay==null ? '' : Number(c.labDay),
       labStart: cellTime(c.labStart), labEnd: cellTime(c.labEnd),
       repDay: c.repDay===''||c.repDay==null ? '' : Number(c.repDay),
@@ -449,6 +686,7 @@ function doBootstrap(p){
     return { groupId:r.groupId, course:r.course, lab:Number(r.lab), status:r.status,
       lastEditBy:r.lastEditBy, lastEditAt:r.lastEditAt, submittedAt:r.submittedAt,
       grade: r.grade===''? null : r.grade,
+      scPrep:    (r.scPrep   ===''||r.scPrep   ===undefined) ? null : Number(r.scPrep),
       scSkills:  (r.scSkills ===''||r.scSkills ===undefined) ? null : Number(r.scSkills),
       scResults: (r.scResults===''||r.scResults===undefined) ? null : Number(r.scResults),
       rawState: r.rawState||'', rawAt: isoOrEmpty(r.rawAt), rawOpenUntil: isoOrEmpty(r.rawOpenUntil),
@@ -484,14 +722,13 @@ function doBootstrap(p){
            attendance:A.attendance, absences:A.absences, makeups:A.makeups,
            attCfg:A.cfg, serverNow:A.now,
            skillCfg: readSkillCfg(), skillEvals: skillEvalsFor(caller, visClass, visUser),
-           labContent: readLabContent() };
+           labContent: readLabContent(),
+           deductions: deductionsFor(caller, visClass) };
 }
 
 /* ===================== BÁO CÁO ===================== */
 function doGetReport(groupId, course, lab){
-  var r = readSheet('Reports').find(function(x){
-    return x.groupId===groupId && x.course===course && Number(x.lab)===Number(lab);
-  });
+  var r = readReportRow(groupId, course, lab);
   if (!r) return { data:null };
   var data = null;
   try { data = r.dataJSON ? JSON.parse(r.dataJSON) : null; } catch(e){}
@@ -499,7 +736,26 @@ function doGetReport(groupId, course, lab){
   try { contrib = r.contribJSON ? JSON.parse(r.contribJSON) : null; } catch(e){}
   return { data:data, status:r.status, contrib:contrib, grade: r.grade===''?null:r.grade };
 }
+/* v16: đọc đúng 1 dòng báo cáo (dò bằng 3 cột khoá) thay vì đọc cả bảng Reports
+   kèm nội dung của mọi nhóm — mở báo cáo nhanh hơn rõ khi có nhiều nhóm. */
+function readReportRow(groupId, course, lab){
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Reports');
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2) return null;
+  var headers = sh.getRange(1,1,1,lastCol).getValues()[0];
+  var ci = {}; headers.forEach(function(h,i){ ci[h]=i; });
+  var kmax = Math.max(ci.groupId, ci.course, ci.lab) + 1;
+  var keys = sh.getRange(2,1,lastRow-1,kmax).getValues(), at = -1;
+  for (var i=0; i<keys.length; i++){
+    if (String(keys[i][ci.groupId])===String(groupId) && keys[i][ci.course]===course && Number(keys[i][ci.lab])===Number(lab)){ at = i; break; }
+  }
+  if (at < 0) return null;
+  var row = sh.getRange(at+2,1,1,lastCol).getValues()[0], o = {};
+  headers.forEach(function(h,j){ o[h] = row[j]; });
+  return joinBigParts([o])[0];
+}
 function upsertReportRow(groupId, course, lab, patch){
+  patch = splitBigPatch('Reports', patch);
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Reports');
   var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
   var headers = sh.getRange(1,1,1,lastCol).getValues()[0];
@@ -609,6 +865,7 @@ function doSubmitAll(p){
 function doSaveGrade(p){
   ensureScoreCols();
   var patch = { grade:p.grade, status:'graded' };
+  if (p.scPrep    !== undefined) patch.scPrep    = (p.scPrep    === '' ? '' : Number(p.scPrep));
   /* Điểm 2 tiêu chí chấm theo báo cáo. Để rỗng nghĩa là chưa chấm tiêu chí đó,
      khác với 0 điểm — nên không ép về 0. */
   if (p.scSkills  !== undefined) patch.scSkills  = (p.scSkills  === '' ? '' : Number(p.scSkills));
@@ -750,11 +1007,19 @@ function doAddGroup(p){
     .appendRow([id, p.classId, cls.course, p.name, cls.schedule]);
   return { ok:true, id:id };
 }
-function doAddMember(userId, groupId){
-  var row = findRowIndex('Users', function(o){ return o.id===userId; });
+/* v19: xếp SV vào nhóm (lớp lấy theo nhóm), hoặc chỉ xếp lớp (groupId rỗng + classId). */
+function doAddMember(p){
+  var caller = callerOf(p);
+  var row = findRowIndex('Users', function(o){ return o.id===p.userId; });
   if (row < 0) return { ok:false };
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Users').getRange(row,6).setValue(groupId);
-  return { ok:true };
+  var g = p.groupId ? readSheet('Groups').filter(function(x){ return String(x.id)===String(p.groupId); })[0] : null;
+  var cid = g ? g.classId : (p.classId||'');
+  if (p.groupId && !g) return { ok:false, error:'no-group' };
+  if (cid){ var cls = classById(cid); if (!cls || !canManageClass(caller, cls)) return { ok:false, error:'forbidden' }; }
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Users');
+  sh.getRange(row,6).setValue(g ? g.id : '');
+  if (cid) sh.getRange(row,7).setValue(cid);
+  return { ok:true, classId:cid, groupId:g?g.id:'' };
 }
 // Thêm 2 hàm này, đặt cạnh doAddGroup/doAddMember trong Code.gs:
 function doRenameGroup(p){
@@ -783,12 +1048,14 @@ function doAddMembers(p){
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return { ok:false, error:'no-users' };
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
-  var cId = headers.indexOf('id'), cG = headers.indexOf('groupId');
+  var cId = headers.indexOf('id'), cG = headers.indexOf('groupId'), cC = headers.indexOf('classId');
   if (cId < 0 || cG < 0) return { ok:false, error:'bad-sheet' };
+  var grp = readSheet('Groups').filter(function(x){ return String(x.id)===String(p.groupId); })[0];
 
   var n = lastRow - 1;
   var idCol = sh.getRange(2, cId+1, n, 1).getValues();
   var gCol  = sh.getRange(2, cG+1,  n, 1).getValues();
+  var cCol  = cC>=0 ? sh.getRange(2, cC+1, n, 1).getValues() : null;
 
   var want = {};
   ids.forEach(function(x){ want[String(x)] = true; });
@@ -797,9 +1064,10 @@ function doAddMembers(p){
   for (var i=0; i<n; i++){
     if (want[String(idCol[i][0])] && gCol[i][0] !== p.groupId){
       gCol[i][0] = p.groupId; moved++;
+      if (cCol && grp && !cCol[i][0]) cCol[i][0] = grp.classId;   /* SV chưa có lớp: nhận lớp của nhóm */
     }
   }
-  if (moved) sh.getRange(2, cG+1, n, 1).setValues(gCol);
+  if (moved){ sh.getRange(2, cG+1, n, 1).setValues(gCol); if (cCol) sh.getRange(2, cC+1, n, 1).setValues(cCol); }
   return { ok:true, moved:moved };
 }
 
@@ -1309,7 +1577,7 @@ function doSaveSkillConfig(p){
   for (var i=0;i<list.length;i++){
     var k = list[i] || {}, id = String(k.id||'').trim(), name = String(k.name||'').trim();
     if (!id || !name || seen[id]) return { ok:false, error:'bad-data' };
-    seen[id] = 1; clean.push({ id:id, name:name, clo:String(k.clo||'').trim() });
+    seen[id] = 1; clean.push({ id:id, code:String(k.code||'').trim().slice(0,12), name:name, clo:String(k.clo||'').trim() });
   }
   var sh = sheetWith('Config',['key','value']), last = sh.getLastRow();
   var v = last>=2 ? sh.getRange(2,1,last-1,1).getValues() : [], idx = -1;
@@ -1494,4 +1762,101 @@ function doSetDone(p){
     ? { status:'done', doneAt:nowD.toISOString(), doneBy:String(caller.id) }
     : { status:'draft', doneAt:'', doneBy:'' });
   return { ok:true, status: on?'done':'draft', at:nowD.toISOString() };
+}
+
+/* v16: thầy sửa tay trong Google Sheets → xoá bộ nhớ tạm của bảng đó ngay
+   (trigger đơn giản onEdit, tự chạy, không cần cài đặt). */
+function onEdit(e){
+  try {
+    var name = e && e.range ? e.range.getSheet().getName() : null;
+    bumpSheets(name ? [name] : null);
+    if (!name || name==='Users') usersCacheClear();
+  } catch(x){}
+}
+
+
+/* =====================================================================
+   v17 — ĐIỂM TRỪ CÁ NHÂN
+   GV trừ điểm từng sinh viên trong buổi thí nghiệm. Mỗi lần trừ 5 điểm vào cột
+   "Thí nghiệm & xử lý số liệu" (thang 100) của đúng bài đó, kèm lý do và CLO
+   (CLO5 hoặc CLO6). SV chỉ nhận được điểm trừ của chính mình.
+   ===================================================================== */
+var DED_COLS = ['id','studentId','classId','course','lab','no','reason','clo','by','at'];
+function deductionsFor(caller, visClass){
+  return readRows('Deductions', DED_COLS).filter(function(d){
+    if (caller.role==='student') return String(d.studentId)===String(caller.id);
+    return visClass[d.classId];
+  }).map(function(d){
+    return { id:String(d.id), studentId:String(d.studentId), classId:String(d.classId), course:d.course,
+             lab:Number(d.lab), no:d.no===''?'':Number(d.no), reason:String(d.reason||''),
+             clo:String(d.clo||'CLO5'), by:d.by||'', at:isoOrEmpty(d.at) };
+  });
+}
+/* v18: trừ nhiều SV (cả nhóm) và nhiều lần trong một lời gọi.
+   p.studentIds: JSON mảng mã SV (hoặc p.studentId cho 1 SV); p.count: số lần (1–10). */
+function doAddDeduction(p){
+  var caller = callerOf(p);
+  var ids = parseJSONSafe(p.studentIds, null);
+  if (!ids || !ids.length) ids = p.studentId ? [p.studentId] : [];
+  if (!ids.length) return { ok:false, error:'bad-student' };
+  var lab = Number(p.lab), clo = (p.clo==='CLO6') ? 'CLO6' : 'CLO5';
+  var reason = String(p.reason||'').trim().slice(0,200);
+  var count = Math.max(1, Math.min(10, Math.round(Number(p.count)||1)));
+  if (!(lab>0) || !reason) return { ok:false, error:'bad-input' };
+  var users = readSheet('Users'), rows = [], items = [], at = nowDate().toISOString();
+  var no = (p.no===''||p.no==null) ? '' : Number(p.no);
+  for (var i=0;i<ids.length;i++){
+    var u = users.filter(function(z){ return String(z.id)===String(ids[i]); })[0];
+    if (!u || u.role!=='student') return { ok:false, error:'bad-student' };
+    var cls = classById(u.classId);
+    if (!cls || !canManageClass(caller, cls)) return { ok:false, error:'forbidden' };
+    for (var n=0;n<count;n++){
+      var id = 'D' + Utilities.getUuid().slice(0,8);
+      rows.push([id, u.id, cls.id, cls.course, lab, no, reason, clo, caller.id, at]);
+      items.push({ id:id, studentId:String(u.id), classId:String(cls.id), course:cls.course, lab:lab, no:no, reason:reason, clo:clo, by:caller.id, at:at });
+    }
+  }
+  var sh = sheetWith('Deductions', DED_COLS);
+  sh.getRange(sh.getLastRow()+1, 1, rows.length, DED_COLS.length).setValues(rows);
+  return { ok:true, items:items, item:items[0] };
+}
+function doDelDeduction(p){
+  var caller = callerOf(p);
+  var sh = sheetWith('Deductions', DED_COLS), last = sh.getLastRow();
+  if (last < 2) return { ok:true };
+  var v = sh.getRange(2,1,last-1,3).getValues();
+  for (var i=0;i<v.length;i++){
+    if (String(v[i][0])!==String(p.id)) continue;
+    var cls = classById(v[i][2]);
+    if (!cls || !canManageClass(caller, cls)) return { ok:false, error:'forbidden' };
+    sh.deleteRow(i+2);
+    return { ok:true };
+  }
+  return { ok:true };
+}
+
+
+/* =====================================================================
+   v21 — GIẢNG VIÊN PHỤ
+   Mỗi lớp có 1 GV phụ trách (teacherId) và có thể thêm GV phụ (cột coTeachers,
+   danh sách mã GV ngăn bằng dấu phẩy). GV phụ có quyền như GV phụ trách trên
+   lớp đó (dạy thế). Chỉ GV phụ trách hoặc admin được đổi danh sách GV phụ.
+   ===================================================================== */
+function coTeachersOf(c){
+  return String((c && c.coTeachers) || '').split(/[,;\s]+/).filter(function(x){ return x; });
+}
+function doSetCoTeachers(p){
+  var caller = callerOf(p), cls = classById(p.classId);
+  if (!cls) return { ok:false, error:'no-class' };
+  if (!(isAdminU(caller) || String(cls.teacherId||'')===String(caller.id))) return { ok:false, error:'forbidden' };
+  var ids = parseJSONSafe(p.ids, []) || [], users = usersCached(), clean = [];
+  ids.forEach(function(id){
+    var u = users.filter(function(x){ return String(x.id)===String(id); })[0];
+    if (u && (u.role==='teacher'||u.role==='admin') && String(u.id)!==String(cls.teacherId||'') && clean.indexOf(String(u.id))<0) clean.push(String(u.id));
+  });
+  var cols = ensureCols('Classes', ['coTeachers']);
+  var row = findRowIndex('Classes', function(o){ return String(o.id)===String(cls.id); });
+  if (row < 2) return { ok:false, error:'no-class' };
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Classes').getRange(row, cols.coTeachers).setValue(clean.join(','));
+  return { ok:true, coTeachers:clean };
 }
