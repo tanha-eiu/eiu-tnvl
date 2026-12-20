@@ -311,6 +311,7 @@ function saveGradeInline(goNext){
       if(!res||!res.ok){ if(st) st.textContent='Lưu thất bại — thử lại'; updateToast(tId,'Lưu điểm thất bại — thử lại.','error'); return; }
       r.grade=sc; r.scPrep=v.prep; r.scSkills=v.skills; r.scResults=v.results; r.status='graded';
       updateToast(tId,'Đã lưu điểm '+gsNum(sc)+'.','success');
+      if(S.gradeCtx!==c) return;   /* đã rời màn hình chấm trong lúc lưu */
       if(goNext) gsQueueGo(1); else goAdmin('submissions');
     })
     .catch(function(err){

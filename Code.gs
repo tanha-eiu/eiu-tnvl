@@ -1,7 +1,7 @@
 /* Số phiên bản của file này. Giao diện đọc số này để biết Apps Script đã được
    dán lại và deploy chưa — nếu còn bản cũ thì báo thẳng trên màn hình thay vì
    âm thầm thiếu dữ liệu. TĂNG SỐ NÀY mỗi lần sửa Code.gs. */
-var GAS_VER = 21;
+var GAS_VER = 23;
 
 /* ===================== KHỞI TẠO (chạy 1 lần) ===================== */
 function initializeSheets(){
@@ -19,6 +19,7 @@ function initializeSheets(){
   setupSheet(ss,'Skills',SKILL_COLS);
   setupSheet(ss,'LabContent',LC_COLS);
   setupSheet(ss,'Deductions',DED_COLS);
+  setupSheet(ss,'LessonReads',LR_COLS);
 
   var users = ss.getSheetByName('Users');
   if (users.getLastRow() < 2) {
@@ -218,6 +219,7 @@ function route(action, p){
     case 'uploadContent':    return doUploadContent(p);
     case 'deleteContent':    return doDeleteContent(p);
     case 'addDeduction':     return doAddDeduction(p);
+    case 'markLessonRead':   return doMarkLessonRead(p);
     case 'delDeduction':     return doDelDeduction(p);
     case 'setCoTeachers':    return doSetCoTeachers(p);
     default: return { error:'Unknown action: '+action };
@@ -232,7 +234,7 @@ function route(action, p){
    lần đọc sau tự lấy dữ liệu mới. Thao tác ghi luôn đọc thẳng từ Sheets.
    ===================================================================== */
 var CACHE_READ = false;
-var ALL_SHEETS = ['Users','Classes','Groups','Reports','Sessions','Attendance','Absences','Makeups','Config','Skills','LabContent','Assess','Deductions'];
+var ALL_SHEETS = ['Users','Classes','Groups','Reports','Sessions','Attendance','Absences','Makeups','Config','Skills','LabContent','Assess','Deductions','LessonReads'];
 var WRITE_SHEETS = {
   saveDraft:['Reports'], setDone:['Reports'], submitAll:['Reports'], saveGrade:['Reports'], unlockReport:['Reports'],
   rawConfirm:['Reports'], rawReopen:['Reports'], returnReport:['Reports'], resubmitReport:['Reports'],
@@ -242,7 +244,8 @@ var WRITE_SHEETS = {
   uploadContent:['LabContent','Config'], deleteContent:['LabContent'], saveAssess:['Assess'],
   addAccount:['Users'], addMember:['Users'], addMembers:['Users'], removeMember:['Users'],
   renameGroup:['Groups'], publishGrades:['Classes'],
-  addDeduction:['Deductions'], delDeduction:['Deductions'], setCoTeachers:['Classes']
+  addDeduction:['Deductions'], delDeduction:['Deductions'], setCoTeachers:['Classes'],
+  markLessonRead:['LessonReads']
 };
 function sheetVer(c, name){ return c.get('ver:'+name) || '0'; }
 function bumpSheets(names){
@@ -723,7 +726,8 @@ function doBootstrap(p){
            attCfg:A.cfg, serverNow:A.now,
            skillCfg: readSkillCfg(), skillEvals: skillEvalsFor(caller, visClass, visUser),
            labContent: readLabContent(),
-           deductions: deductionsFor(caller, visClass) };
+           deductions: deductionsFor(caller, visClass),
+           lessonReads: lessonReadsFor(caller, visUser) };
 }
 
 /* ===================== BÁO CÁO ===================== */
@@ -1152,7 +1156,7 @@ function doRemoveMember(userId){
    • Điểm danh mở đúng giờ bắt đầu, khoá lúc tan buổi. Giờ lấy theo MÁY CHỦ
      (múi giờ của dự án Apps Script), không tin giờ trên điện thoại.
    • Phải ở trong bán kính quanh phòng thí nghiệm (admin lưu toạ độ phòng).
-   • 4 mức: 0 đúng giờ (≤ onTimeMin phút đầu), 1 trễ ≤10', 2 trễ ≤20', 3 trễ >20'.
+   • 4 mức: 0 đúng giờ (≤10'), 1 trễ 10–20', 2 trễ 20–30', 3 trễ >30'.
    • Vắng không lưu dòng nào: buổi đã qua mà không có dòng điểm danh = vắng.
    • Báo vắng có phép: chỉ ghi lý do, buổi đó VẪN tính vắng.
    • Học bù: SV chọn buổi mình vắng + một buổi của lớp khác cùng môn; điểm danh
@@ -1184,10 +1188,12 @@ function distM(a1,o1,a2,o2){
   var x=Math.sin(dA/2)*Math.sin(dA/2)+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dO/2)*Math.sin(dO/2);
   return 2*R*Math.asin(Math.sqrt(x));
 }
-function lateLevel(lateMin, onTime){
-  if (lateMin <= onTime) return 0;
-  if (lateMin <= 10) return 1;
-  if (lateMin <= 20) return 2;
+/* v22 — mốc theo đề cương, dùng chung cả bộ môn:
+   ≤10' đúng giờ · 10–20' trễ 1 · 20–30' trễ 2 · >30' trễ 3. Vắng (kể cả có phép) = 0. */
+function lateLevel(lateMin){
+  if (lateMin <= 10) return 0;
+  if (lateMin <= 20) return 1;
+  if (lateMin <= 30) return 2;
   return 3;
 }
 function readCfg(){
@@ -1282,7 +1288,7 @@ function doCheckIn(p){
   if (dup) return { ok:false, error:'already' };
 
   var lateMin = nowMin - minOf(host.start);
-  var level = lateLevel(lateMin, cfg.onTimeMin);
+  var level = lateLevel(lateMin);
   sheetWith('Attendance', ATT_COLS).appendRow([caller.id, target.classId, target.no, asText(today), asText(hm), lateMin, level, type,
     type==='makeup'?host.classId:'', type==='makeup'?host.no:'', lat, lng, p.acc===undefined?'':Number(p.acc), Math.round(dist), caller.id, now.toISOString()]);
   return { ok:true, no:target.no, level:level, lateMin:lateMin, type:type, time:hm };
@@ -1654,6 +1660,27 @@ function doSaveSkills(p){
      người xem (copyRequiresWriterPermission). Không chặn được chụp màn hình.
    ===================================================================== */
 var LC_COLS = ['course','lab','fileId','name','size','updatedAt','by'];
+/* v23 — SV đã mở đọc nội dung bài học (để ẩn nhắc "Đọc trước" trong Việc cần làm). */
+var LR_COLS = ['studentId','course','lab','at'];
+function lessonReadsFor(caller, visUser){
+  var rows = readRows('LessonReads', LR_COLS);
+  var isSt = caller && caller.role==='student';
+  return rows.filter(function(r){ return isSt ? String(r.studentId)===String(caller.id) : visUser[r.studentId]; })
+    .map(function(r){ return { studentId:String(r.studentId), course:String(r.course), lab:String(r.lab), at:isoOrEmpty(r.at) }; });
+}
+function doMarkLessonRead(p){
+  var course = String(p.course||''), lab = String(p.lab||''), sid = String(p.uid||'');
+  if (!course || !lab || !sid) return { ok:false, error:'bad' };
+  var sh = sheetWith('LessonReads', LR_COLS), last = sh.getLastRow(), now = nowDate();
+  if (last >= 2){
+    var v = sh.getRange(2,1,last-1,3).getValues();
+    for (var i=0;i<v.length;i++) if (String(v[i][0])===sid && String(v[i][1])===course && String(v[i][2])===lab){
+      sh.getRange(i+2,4).setValue(now); return { ok:true, at:now.toISOString() };
+    }
+  }
+  sh.appendRow([sid, course, lab, now]);
+  return { ok:true, at:now.toISOString() };
+}
 function readLabContent(){
   return readRows('LabContent', LC_COLS).filter(function(r){ return r.fileId; }).map(function(r){
     return { course:String(r.course), lab:String(r.lab), fileId:String(r.fileId), name:String(r.name||''),

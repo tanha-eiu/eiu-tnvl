@@ -162,7 +162,6 @@ function buildLab9Doc(mode){
   h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — độ dốc thực nghiệm S và so với lý thuyết</div><div class="'+LabUtils.cpGridClass()+'">';
   h+=LabUtils.cpItem('res-S','S = tan α =','')+LabUtils.cpItem('res-pct','So với lý thuyết (S=4) =','%');
   h+='</div></div>';
-  h+=LabUtils.workBlock('w-kl','Kết luận: kết quả thực nghiệm có phù hợp với định luật Stefan-Boltzmann (độ dốc lý thuyết S=4) không? Nhận xét sai lệch.');
 
   h+='</div></div>';
   return h;

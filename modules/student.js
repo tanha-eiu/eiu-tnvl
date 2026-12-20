@@ -205,10 +205,15 @@ function svTodo(g){
     var miss=attSessions(u.classId).filter(function(s){ var st=attState(u.id,u.classId,s); return st.state==='absent' && !regs[s.no]; });
     if(miss.length) items.push(['amber','Đăng ký học bù cho '+miss.length+' buổi vắng','svTab(\'att\')']);
   }
-  var next=svNextSession(g), c=classOf(g.classId);
-  if(next && next.kind==='tn' && typeof lcContentOf==='function'){
+  /* nhắc đọc trước cho buổi THÍ NGHIỆM sắp tới (kể cả khi buổi gần nhất là buổi báo cáo) */
+  var c=classOf(g.classId), nn=svNow();
+  var next=sessionsOfClass(g.classId).find(function(s){ return s.kind==='tn' && (s.date>nn.today || (s.date===nn.today && (!s.end || nn.hm<s.end))); })||null;
+  if(next && typeof lcContentOf==='function'){
     var lab=labForSession(sessionsOfClass(g.classId),(c&&c.rotation)||{},g.id,next.no);
-    if(lab!==null && lcContentOf(g.course,lab)) items.push(['blue','Đọc trước nội dung Bài '+lab+' cho buổi '+sdVN(next.date),'openLabContent(\''+esc(g.course)+'\',\''+esc(String(lab))+'\')']);
+    if(lab!==null && lcContentOf(g.course,lab) && !(typeof lcIsRead==='function' && lcIsRead(g.course,lab))){
+      var upd=typeof lcReadAt==='function' && lcReadAt(g.course,lab);   /* đã đọc bản cũ, GV vừa thay tài liệu */
+      items.push(['blue',(upd?'Tài liệu Bài '+lab+' vừa được cập nhật — đọc lại':'Đọc trước nội dung Bài '+lab)+' trước buổi thí nghiệm '+sdVN(next.date),'openLabContent(\''+esc(g.course)+'\',\''+esc(String(lab))+'\')']);
+    }
   }
   var allSub=labs.every(function(l){var r=reportOf(g.id,g.course,l.no);return r&&isInGrading(r.status);});
   var cl=classOf(g.classId);

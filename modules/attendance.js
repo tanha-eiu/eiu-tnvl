@@ -7,7 +7,7 @@
    Quy tắc (máy chủ kiểm tra, giao diện chỉ hiển thị):
    • Mở điểm danh đúng giờ bắt đầu, khoá lúc tan. Giờ theo máy chủ.
    • Phải ở trong bán kính quanh phòng thí nghiệm (GPS).
-   • 4 mức: 0 đúng giờ (≤ onTimeMin phút đầu), 1 trễ ≤10', 2 trễ ≤20', 3 trễ >20'.
+   • 4 mức: 0 đúng giờ (≤10'), 1 trễ 10–20', 2 trễ 20–30', 3 trễ >30'. Vắng = 0.
    • Buổi có điểm danh đã qua mà không có bản ghi = vắng. Báo vắng có phép
      chỉ kèm lý do, vẫn tính vắng. Học bù ở lớp khác cùng môn thì buổi vắng
      được tính là có mặt.
@@ -15,8 +15,11 @@
      1 / 0,75 / 0,5 / 0,25, vắng 0. GV chỉnh được hệ số và ngưỡng cảnh báo.
    ===================================================================== */
 
-var ATT_LEVELS = ['Đúng giờ','Trễ ≤10\'','Trễ ≤20\'','Trễ >20\''];
-var ATT_SHORT  = ['✓','≤10\'','≤20\'','>20\''];
+var ATT_LEVELS = ['Đúng giờ','Trễ 10–20\'','Trễ 20–30\'','Trễ >30\''];
+var ATT_LEVEL_MIN = ['≤ 10 phút','10 – 20 phút','20 – 30 phút','> 30 phút'];
+/* Mức trễ theo số phút (đề cương): dùng để hiển thị thống nhất cả với bản ghi cũ */
+function attLevelOf(lateMin){ lateMin=Number(lateMin); return lateMin<=10?0:lateMin<=20?1:lateMin<=30?2:3; }
+var ATT_SHORT  = ['✓','≤20\'','≤30\'','>30\''];
 var ATT_W_DEFAULT = [1,0.75,0.5,0.25];
 var ATT_IC = {
   pin:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>',
@@ -33,10 +36,10 @@ function srvToday(){ return sdFmt(srvNow()); }
 function srvHM(){ var d=srvNow(), p=function(n){return n<10?'0'+n:''+n;}; return p(d.getHours())+':'+p(d.getMinutes()); }
 function hmMin(s){ var m=/^(\d{1,2}):(\d{2})/.exec(String(s||'')); return m?(+m[1])*60+(+m[2]):NaN; }
 
+/* Thang chuyên cần dùng chung cả bộ môn (không chỉnh theo lớp): 100/75/50/25, vắng 0. */
 function classAtt(c){
   var a=(c&&c.att)||{};
-  return { warnOn:!!a.warnOn, warnMax:Number(a.warnMax)||0,
-           w:(a.w&&a.w.length===4)?a.w.map(Number):ATT_W_DEFAULT.slice() };
+  return { warnOn:!!a.warnOn, warnMax:Number(a.warnMax)||0, w:ATT_W_DEFAULT.slice() };
 }
 function attSessions(cid){ return sessionsOfClass(cid).filter(function(s){ return s.attend; }); }
 
@@ -47,12 +50,17 @@ function attState(uid, cid, s){
   var abs=DB.absences.find(function(r){ return r.studentId===uid && String(r.classId)===String(cid) && Number(r.no)===s.no; });
   var mk=DB.makeups.find(function(r){ return r.studentId===uid && String(r.classId)===String(cid) && Number(r.missedNo)===s.no; });
   var o={rec:rec||null, abs:abs||null, mk:mk||null};
-  if(rec){ o.state='present'; o.level=Number(rec.level); return o; }
+  if(rec){ o.state='present';
+    o.level = (rec.type!=='manual' && rec.lateMin!=='' && rec.lateMin!=null && isFinite(Number(rec.lateMin))) ? attLevelOf(rec.lateMin) : Number(rec.level);
+    return o; }
   var today=srvToday(), hm=srvHM();
   if(s.date>today || (s.date===today && hmMin(hm)<hmMin(s.start))) o.state='future';
   else if(s.date===today && hmMin(hm)<hmMin(s.end)) o.state='open';
   else o.state='absent';
   return o;
+}
+function attMakeupCount(uid, cid){
+  return DB.attendance.filter(function(r){ return r.studentId===uid && String(r.classId)===String(cid) && r.type==='makeup'; }).length;
 }
 function attSummary(uid, cid){
   var c=classOf(cid), cfg=classAtt(c), ss=attSessions(cid);
@@ -165,7 +173,7 @@ function studentAttendTab(g){
   var pg=attProgress(u.id,c.id);
   h+='<div class="att-tiles"><div><span>Đã học</span><b>'+pg.learned+'<small>/'+pg.total+'</small></b><em>buổi</em></div>'
     +'<div><span>Vắng</span><b'+(sm.warn?' class="bad"':'')+'>'+pg.absent+'</b><em>'+(pg.excused?pg.excused+' có phép':'buổi')+'</em></div>'
-    +'<div><span>Chuyên cần</span><b>'+(sm.scoreNow==null?'—':sm.scoreNow)+'</b><em>tạm tính /100</em></div></div>';
+    +'<div><span>Học bù</span><b>'+attMakeupCount(u.id,c.id)+'</b><em>buổi</em></div></div>';
   if(sm.warn) h+='<div class="alert warn">Bạn đã vắng <b>'+sm.absent+'</b> buổi, chạm ngưỡng cảnh báo ('+sm.warnMax+' buổi). Hãy đăng ký học bù hoặc liên hệ giảng viên.</div>';
 
   /* --- 1. điểm danh --- */
@@ -378,17 +386,17 @@ function renderAttendance(){
   /* --- bảng sinh viên × buổi --- */
   h+='<div class="panel"><div class="panel-body flush" style="overflow-x:auto;"><table class="sch-tbl att-tbl"><thead><tr><th style="min-width:190px;">Sinh viên</th>';
   ss.forEach(function(s){ h+='<th class="att-h">Buổi '+s.ord+'<div>'+fmtDMY(s.date)+'</div></th>'; });
-  h+='<th class="att-h">Đã học</th><th class="att-h">Vắng</th><th class="att-h">Chuyên cần</th></tr></thead><tbody>';
-  if(!studs.length) h+='<tr><td colspan="'+(ss.length+4)+'" class="muted">Lớp chưa có sinh viên.</td></tr>';
+  h+='<th class="att-h">Đã học</th><th class="att-h">Vắng</th><th class="att-h">Có phép</th><th class="att-h">Học bù</th></tr></thead><tbody>';
+  if(!studs.length) h+='<tr><td colspan="'+(ss.length+5)+'" class="muted">Lớp chưa có sinh viên.</td></tr>';
   studs.forEach(function(u){
     var sm=attSummary(u.id,c.id), pg=attProgress(u.id,c.id);
     h+='<tr class="att-row'+(sm.warn?' att-warnrow':'')+'" data-k="'+key(u.name,u.mssv,u.id)+'" data-uid="'+esc(u.id)+'"><td>'+(sm.warn?'<span title="Vượt ngưỡng vắng">⚠ </span>':'')+esc(u.name)
       +'<div class="tiny muted">'+esc(u.mssv||u.id)+' · '+esc((groupOf(u.groupId)||{}).name||'')+'</div></td>';
     ss.forEach(function(s){ h+='<td class="att-td" onclick="openAttCell(\''+esc(u.id)+'\','+s.no+')">'+attCellText(u.id,c.id,s,false)+'</td>'; });
-    h+='<td class="att-td">'+pg.learned+'/'+pg.total+'</td><td class="att-td"><b>'+pg.absent+'</b></td><td class="att-td">'+(sm.scoreNow==null?'—':sm.scoreNow)+'</td></tr>';
+    h+='<td class="att-td">'+pg.learned+'/'+pg.total+'</td><td class="att-td"><b>'+pg.absent+'</b></td><td class="att-td">'+sm.excused+'</td><td class="att-td">'+attMakeupCount(u.id,c.id)+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
-  h+='<div class="att-legend"><span><i class="att-c l0">✓</i>Đúng giờ</span><span><i class="att-c l1">≤10\'</i><i class="att-c l2">≤20\'</i><i class="att-c l3">&gt;20\'</i>Trễ</span>'
+  h+='<div class="att-legend"><span><i class="att-c l0">✓</i>Đúng giờ</span><span><i class="att-c l1">10–20\'</i><i class="att-c l2">20–30\'</i><i class="att-c l3">&gt;30\'</i>Trễ</span>'
     +'<span><i class="att-c l0 mk">B ✓</i>Học bù</span><span><i class="att-c ab">V</i>Vắng không phép</span><span><i class="att-c ab">P</i>Vắng có phép</span>'
     +'<span class="muted">Số nhỏ dưới ký hiệu là giờ điểm danh · di chuột lên ô P để xem lý do</span></div>';
   h+='<div id="attOne"></div>';
@@ -467,15 +475,14 @@ function openAttSettings(){
   var c=classOf(S.attClass), cfg=classAtt(c), g=DB.attCfg||{};
   var b='<div class="tiny muted" style="margin-bottom:8px;">Lớp '+esc(c.name)+'</div>';
   b+='<label style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="asWarn"'+(cfg.warnOn?' checked':'')+'> Cảnh báo sinh viên khi số buổi vắng ≥ <input id="asMax" type="number" min="1" max="11" value="'+(cfg.warnMax||3)+'" style="width:64px;"> buổi</label>';
-  b+='<div class="field"><label>Hệ số mỗi buổi (vắng = 0)</label><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">';
-  ATT_LEVELS.forEach(function(l,i){ b+='<div><div class="tiny muted">'+l+'</div><input id="asW'+i+'" type="number" min="0" max="1" step="0.05" value="'+cfg.w[i]+'"></div>'; });
-  b+='</div></div>';
+  b+='<div class="field"><label>Thang chuyên cần (cả bộ môn)</label><table class="list att-scale"><tbody>';
+  ATT_LEVELS.forEach(function(l,i){ b+='<tr><td>'+l+'</td><td class="tiny muted">'+ATT_LEVEL_MIN[i]+'</td><td style="text-align:right;"><b>'+Math.round(ATT_W_DEFAULT[i]*100)+'</b></td></tr>'; });
+  b+='<tr><td>Vắng (có hoặc không phép)</td><td class="tiny muted">học bù được tính lại</td><td style="text-align:right;"><b>0</b></td></tr></tbody></table></div>';
   if(isAdmin()){
     b+='<div style="border-top:1px solid var(--line-soft);margin-top:14px;padding-top:12px;"><div class="tiny muted" style="margin-bottom:8px;">Cài đặt chung (mọi lớp) — chỉ quản trị</div>';
     b+='<div class="field"><label>Vị trí phòng thí nghiệm</label><div style="display:flex;gap:6px;flex-wrap:wrap;"><input id="asLat" placeholder="Vĩ độ" value="'+esc(g.roomLat==null?'':g.roomLat)+'" style="width:130px;"><input id="asLng" placeholder="Kinh độ" value="'+esc(g.roomLng==null?'':g.roomLng)+'" style="width:130px;">'
       +'<button class="btn-ghost btn-sm" onclick="grabRoomPos(this)">Lấy vị trí hiện tại</button></div><div class="tiny muted">Đứng trong phòng thí nghiệm rồi bấm “Lấy vị trí hiện tại”.</div></div>';
-    b+='<div style="display:flex;gap:12px;"><div class="field"><label>Bán kính cho phép (m)</label><input id="asRad" type="number" value="'+(g.radius||100)+'" style="width:110px;"></div>'
-      +'<div class="field"><label>Tính đúng giờ trong (phút đầu)</label><input id="asOn" type="number" value="'+(g.onTimeMin==null?5:g.onTimeMin)+'" style="width:110px;"></div></div>';
+    b+='<div style="display:flex;gap:12px;"><div class="field"><label>Bán kính cho phép (m)</label><input id="asRad" type="number" value="'+(g.radius||100)+'" style="width:110px;"></div>';
     b+='<div class="field"><label>Lời nhắn tự động sau khi báo vắng</label><textarea id="asMsg" rows="3">'+esc(g.absenceMessage||'')+'</textarea></div></div>';
   }
   modalOpen('Cài đặt điểm danh', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="saveAttSettings()">Lưu</button>', 560);
@@ -491,13 +498,12 @@ function grabRoomPos(btn){
 }
 function saveAttSettings(){
   var v=function(id){ var e=document.getElementById(id); return e?e.value.trim():''; };
-  var att={warnOn:document.getElementById('asWarn').checked, warnMax:Number(v('asMax'))||0, w:[0,1,2,3].map(function(i){ return Number(v('asW'+i).replace(',','.')); })};
-  if(att.w.some(function(x){ return !(x>=0&&x<=1); })){ alert('Hệ số phải nằm trong 0 – 1.'); return; }
+  var att={warnOn:document.getElementById('asWarn').checked, warnMax:Number(v('asMax'))||0};
   var jobs=[gasPost('saveClassAttend',{classId:S.attClass, att:JSON.stringify(att)})];
   if(isAdmin()){
     var lat=v('asLat'), lng=v('asLng');
     if((lat==='')!==(lng==='')||(lat!==''&&(isNaN(+lat)||isNaN(+lng)))){ alert('Nhập đủ vĩ độ và kinh độ dạng số.'); return; }
-    jobs.push(gasPost('saveAttendConfig',{roomLat:lat, roomLng:lng, radius:Number(v('asRad'))||100, onTimeMin:Number(v('asOn'))||0, absenceMessage:v('asMsg')}));
+    jobs.push(gasPost('saveAttendConfig',{roomLat:lat, roomLng:lng, radius:Number(v('asRad'))||100, absenceMessage:v('asMsg')}));
   }
   var tId=showToast('Đang lưu cài đặt…','loading');
   Promise.all(jobs).then(function(rs){
@@ -560,13 +566,13 @@ function doAttExport(){
     var pg=attProgress(u.id,c.id);
     rows=[['Sinh viên',u.name,'MSSV',u.mssv||'','Lớp',c.name],[],['Buổi','Ngày','Nội dung buổi học','Tình trạng','Giờ điểm danh','Trễ (phút)','Ghi chú']];
     attDetail(u.id,c.id).forEach(function(r){ rows.push([r.no,fmtDMY(r.date),r.content,r.status,r.time,r.late,r.note]); });
-    rows.push([],['Đã học',pg.learned+'/'+pg.total,'Vắng',sm.absent,'Có phép',sm.excused,'Chuyên cần (tạm tính)',sm.scoreNow==null?'':sm.scoreNow]);
+    rows.push([],['Đã học',pg.learned+'/'+pg.total,'Vắng',sm.absent,'Có phép',sm.excused,'Học bù',attMakeupCount(u.id,c.id)]);
     name='DiemDanh_'+safe(u.name)+'.xlsx';
   }else{
-    rows=[['STT','MSSV','Họ tên','Nhóm'].concat(ss.map(function(s){ return 'Buổi '+s.ord+' ('+fmtDMY(s.date)+')'; })).concat(['Vắng','Có phép','Chuyên cần'])];
+    rows=[['STT','MSSV','Họ tên','Nhóm'].concat(ss.map(function(s){ return 'Buổi '+s.ord+' ('+fmtDMY(s.date)+')'; })).concat(['Vắng','Có phép','Học bù'])];
     studs.forEach(function(u,i){
       var sm=attSummary(u.id,c.id);
-      rows.push([i+1,u.mssv||'',u.name,(groupOf(u.groupId)||{}).name||''].concat(ss.map(function(s){ return attRowInfo(u.id,c.id,s)[0]; })).concat([sm.absent,sm.excused,sm.scoreNow==null?'':sm.scoreNow]));
+      rows.push([i+1,u.mssv||'',u.name,(groupOf(u.groupId)||{}).name||''].concat(ss.map(function(s){ return attRowInfo(u.id,c.id,s)[0]; })).concat([sm.absent,sm.excused,attMakeupCount(u.id,c.id)]));
     });
     name='DiemDanh_'+safe(c.name)+'_TongHop.xlsx';
   }

@@ -74,8 +74,9 @@ function resPairLine(label, meanId, errId, unit, calcKey, grade){
 }
 
 function buildBang1(P){
-  var h='<div class="tscroll"><table class="data"><thead><tr>';
-  h+='<th class="rl">Điện trở<br>(R<sub>X</sub> trên mạch điện)</th><th>R (Ω)</th>';
+  /* cột 1 rộng để nhãn (vd 330 // 150) nằm trên 1 dòng; cột R hẹp; 4 cột nhập chia đều */
+  var h='<div class="tscroll"><table class="data wb-tbl"><colgroup><col style="width:24%"><col style="width:10%"><col style="width:16.5%"><col style="width:16.5%"><col style="width:16.5%"><col style="width:16.5%"></colgroup><thead><tr>';
+  h+='<th class="rl">Điện trở<br><span class="rl-sub">(R<sub>X</sub> trên mạch điện)</span></th><th>R (Ω)</th>';
   h+='<th>l<sub>1</sub> (mm)</th><th>l<sub>2</sub> (mm)</th><th>R<sub>X</sub> (Ω)</th><th>ΔR<sub>X</sub> (Ω)</th>';
   h+='</tr></thead><tbody>';
   ROW_LABEL.forEach(function(lb,i){

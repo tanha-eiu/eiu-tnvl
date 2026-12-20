@@ -171,35 +171,137 @@ function rawFieldGroup(el){
   var tab=el.closest('.mat-panel'); if(tab){ var tb=document.querySelector('#docRoot .mat-tab[data-mat="'+tab.dataset.matp+'"]'); if(tb) t=tb.textContent.trim()+(t?' · '+t:''); }
   return t||'Số liệu';
 }
+/* ===== Bảng nhập số liệu thô (dạng lưới, tự co theo màn hình) =====
+   Dựng lại từ chính bảng trong mẫu báo cáo: hàng = nhãn hàng (lần đo, λ', góc φ…),
+   cột = tiêu đề cột. Bảng ít hàng nhiều cột (vd F theo 6 góc) tự xoay dọc cho dễ
+   nhập trên điện thoại; bảng quá nhiều cột thì tách theo nhóm tiêu đề trên cùng. */
+function rsTableGrid(table){
+  var grid=[];
+  Array.prototype.forEach.call(table.rows, function(tr, r){
+    grid[r]=grid[r]||[]; var c=0;
+    Array.prototype.forEach.call(tr.cells, function(td){
+      while(grid[r][c]) c++;
+      var rs=td.rowSpan||1, cs=td.colSpan||1;
+      for(var i=0;i<rs;i++){ grid[r+i]=grid[r+i]||[]; for(var j=0;j<cs;j++) grid[r+i][c+j]=td; }
+      c+=cs;
+    });
+  });
+  var H=0; while(H<grid.length && !grid[H].some(function(td){ return td && td.querySelector('input'); })) H++;
+  return {g:grid, H:H};
+}
+function rsTxt(td){ return td ? td.textContent.replace(/\s+/g,' ').trim() : ''; }
+function rsNum(t){ var x=parseFloat(String(t).replace(',','.')); return /^-?[\d.,]+$/.test(String(t).trim()) ? x : NaN; }
+/* gom các ô thô thành từng bảng: {title, corner, rows:[lb], cols:[{top,lb}], cell:{"r|c":key}} */
+function rawMatrices(root, keys){
+  var out=[], byTable=[], loose=[];
+  keys.forEach(function(k){
+    var el=root.querySelector('[data-f="'+k+'"]'); if(!el) return;
+    var table=el.closest('table'); if(!table){ loose.push({k:k, el:el}); return; }
+    var e=byTable.filter(function(x){ return x.t===table; })[0];
+    if(!e){ e={t:table, items:[], gr:rsTableGrid(table), title:rawFieldGroup(el)}; byTable.push(e); }
+    e.items.push({k:k, el:el});
+  });
+  byTable.forEach(function(e){
+    var G=e.gr.g, H=e.gr.H, m={title:e.title, corner:'', rows:[], cols:[], cell:{}};
+    e.items.forEach(function(it){
+      var td=it.el.closest('td,th'), r=-1, c=-1;
+      for(var i=0;i<G.length && r<0;i++) for(var j=0;j<(G[i]||[]).length;j++) if(G[i][j]===td){ r=i; c=j; break; }
+      if(r<0) return;
+      var lv=[]; for(var h=0;h<H;h++){ var t=rsTxt(G[h][c]); if(t && lv.indexOf(t)<0) lv.push(t); }
+      var top=lv.length>1?lv[0]:'', clb=lv.length?lv[lv.length-1]:'Giá trị';
+      /* nhãn hàng: các ô nhãn (.rl) bên trái, dừng ở ô nhập gần nhất; không có thì lấy ô chữ gần nhất */
+      var parts=[], pcols=[], prev=null;
+      var started=false;
+      for(var x=c-1;x>=0;x--){ var cell=G[r][x]; if(!cell || cell===prev) continue; prev=cell;
+        if(cell.querySelector('input')){ if(started) break; continue; }   /* bỏ qua các ô nhập liền kề (cùng hàng) */
+        started=true;
+        if(cell.classList.contains('rl') && rsTxt(cell)){ parts.unshift(rsTxt(cell)); pcols.unshift(x); } }
+      if(!parts.length){ prev=null; for(var y=c-1;y>=0;y--){ var c2=G[r][y]; if(!c2||c2===prev) continue; prev=c2; if(c2.querySelector('input')) continue; if(rsTxt(c2)){ parts=[rsTxt(c2)]; pcols=[y]; break; } } }
+      var rl=parts.length?parts.join(' · '):String(r-H+1);
+      if(!m.heads){ m.heads=pcols.map(function(pc){ for(var h2=H-1;h2>=0;h2--){ var hc=G[h2][pc]; var ct=hc?hc.innerHTML.split(/<br\s*\/?>/i)[0].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim():''; if(ct) return ct; } return ''; }); }
+      it.parts=parts;
+      var ck=top+'§'+clb;
+      if(!m.cols.some(function(o){ return o.id===ck; })) m.cols.push({id:ck, top:top, lb:clb});
+      if(m.rows.indexOf(rl)<0) m.rows.push(rl);
+      m.cell[rl+'|'+ck]=it.k; (m.pp=m.pp||{})[rl]=parts;
+    });
+    m.heads=m.heads||[]; m.corner=m.heads[0]||'';
+    if(!m.corner || m.corner==='#') m.corner='Lần đo';
+    /* nhãn 2 tầng (vd nhiệt độ · lần đo) và chỉ 1 cột → hàng = tầng 1, cột = tầng 2 */
+    if(m.cols.length===1 && m.rows.length && m.rows.every(function(rl){ return (m.pp[rl]||[]).length===2; })){
+      var c0=m.cols[0], p2={title:m.title, corner:m.heads[0]||'', rows:[], cols:[], cell:{}};
+      m.rows.forEach(function(rl){ var a=m.pp[rl][0], b2=m.pp[rl][1], id='§'+b2;
+        if(p2.rows.indexOf(a)<0) p2.rows.push(a);
+        if(!p2.cols.some(function(o){ return o.id===id; })) p2.cols.push({id:id, top:c0.lb, lb:(/^\d+$/.test(b2)?'Lần ':'')+b2});
+        p2.cell[a+'|'+id]=m.cell[rl+'|'+c0.id]; });
+      m=p2;
+    }
+    if(m.rows.length>1 && m.rows.every(function(t){ return !isNaN(rsNum(t)); })) m.rows.sort(function(a,b){ return rsNum(a)-rsNum(b); });
+    /* xoay: ít hàng, nhiều cột */
+    if(m.cols.length>4 && m.rows.length<m.cols.length){
+      var t={title:m.title, corner:'', rows:m.cols.map(function(o){ return o.lb; }), cols:m.rows.map(function(rl){ return {id:rl, top:'', lb:rl}; }), cell:{}};
+      m.rows.forEach(function(rl){ m.cols.forEach(function(o){ var k=m.cell[rl+'|'+o.id]; if(k) t.cell[o.lb+'|'+rl]=k; }); });
+      m=t;
+    }
+    /* tách theo nhóm tiêu đề trên cùng khi quá rộng */
+    var tops=[]; m.cols.forEach(function(o){ if(tops.indexOf(o.top)<0) tops.push(o.top); });
+    if(m.cols.length>4 && tops.length>1){
+      tops.forEach(function(tp){ out.push({title:m.title+(tp?' · '+tp:''), corner:m.corner, rows:m.rows, cols:m.cols.filter(function(o){ return o.top===tp; }), cell:m.cell}); });
+    } else out.push(m);
+  });
+  if(loose.length){ var lm={title:'Số liệu khác', corner:'', rows:[], cols:[{id:'v', top:'', lb:'Giá trị'}], cell:{}};
+    loose.forEach(function(it){ var lb=rawFieldLabel(it.el).main||it.k; lm.rows.push(lb); lm.cell[lb+'|v']=it.k; }); out.push(lm); }
+  return out;
+}
+/* vẽ các bảng; cellFn(key) trả về nội dung ô */
+function rawMatricesHtml(ms, cellFn){
+  var h='';
+  ms.forEach(function(m){
+    var hasTop=m.cols.some(function(o){ return o.top; });
+    h+='<div class="rs-g"><div class="rs-gt">'+esc(m.title)+'</div><div class="rs-tw"><table class="rs-tbl"><colgroup><col class="rs-c0w">'+m.cols.map(function(){ return '<col>'; }).join('')+'</colgroup><thead><tr><th class="rs-c0"'+(hasTop?' rowspan="2"':'')+'>'+esc(m.corner||'')+'</th>';
+    if(hasTop){
+      for(var i=0;i<m.cols.length;){ var tp=m.cols[i].top, n=1; while(i+n<m.cols.length && m.cols[i+n].top===tp) n++;
+        h+='<th'+(n>1?' colspan="'+n+'"':'')+(tp?' class="rs-top"':' rowspan="2"')+'>'+esc(tp||m.cols[i].lb)+'</th>'; i+=n; }
+      h+='</tr><tr>';
+      m.cols.forEach(function(o){ if(o.top) h+='<th>'+esc(o.lb)+'</th>'; });
+    } else m.cols.forEach(function(o){ h+='<th>'+esc(o.lb)+'</th>'; });
+    h+='</tr></thead><tbody>';
+    m.rows.forEach(function(rl){
+      var any=m.cols.some(function(o){ return m.cell[rl+'|'+o.id]; }); if(!any) return;
+      h+='<tr><th class="rs-c0">'+esc(rl)+'</th>';
+      m.cols.forEach(function(o){ var k=m.cell[rl+'|'+o.id]; h+='<td>'+(k?cellFn(k):'')+'</td>'; });
+      h+='</tr>';
+    });
+    h+='</tbody></table></div></div>';
+  });
+  return h;
+}
+function rsLabName(c){
+  var m=c.g&&getLabModule(c.g.course,c.lab), t=m&&m.title?m.title:'';
+  var mm=t.match(/\((Bài [^)]+)\)/); if(mm) return mm[1]+' · '+t.replace(mm[0],'').replace(/\s+—\s+/,' — ').replace(/\s{2,}/g,' ').trim();
+  return 'Bài '+c.lab+(t?' · '+t:'');
+}
 function openRawSheet(){
   var c=S.lcCtx; if(!c || !c.editable || !S.rawKeysCur) return;
-  var groups=[], idx={};
-  S.rawKeysCur.forEach(function(k){
-    var el=document.querySelector('#docRoot [data-f="'+k+'"]'); if(!el) return;
-    var g=rawFieldGroup(el); if(!(g in idx)){ idx[g]=groups.length; groups.push({t:g,f:[]}); }
-    groups[idx[g]].f.push({k:k, el:el, lb:rawFieldLabel(el)});
-  });
+  var root=document.getElementById('docRoot'); if(!root) return;
   var filled=0, total=0;
-  var h='<div class="rs-bg" id="rawSheet"><div class="rs"><div class="rs-head"><div><div class="rs-t">Nhập số liệu thô</div><div class="rs-s">Bài '+esc(String(c.lab))+' · gắn trực tiếp với bảng trong báo cáo</div></div>'
-    +'<button class="rs-x" onclick="closeRawSheet(true)" aria-label="Đóng">×</button></div><div class="rs-body">';
-  groups.forEach(function(g){
-    h+='<div class="rs-g"><div class="rs-gt">'+esc(g.t)+'</div>';
-    g.f.forEach(function(f){
-      total++; if(String(f.el.value).trim()!=='') filled++;
-      h+='<label class="rs-row"><span class="rs-l">'+esc(f.lb.sub||'')+(f.lb.sub&&f.lb.main?' · ':'')+'<b>'+esc(f.lb.main)+'</b></span>'
-        +'<input class="rs-in" data-k="'+esc(f.k)+'" inputmode="decimal" enterkeyhint="next" value="'+esc(f.el.value)+'"'+(f.el.classList.contains('rt-locked')?' disabled title="Bạn cùng nhóm đang nhập ô này"':'')+'></label>';
-    });
-    h+='</div>';
+  var body=rawMatricesHtml(rawMatrices(root, S.rawKeysCur), function(k){
+    var el=root.querySelector('[data-f="'+k+'"]'); total++; if(String(el.value).trim()!=='') filled++;
+    return '<input class="rs-in" data-k="'+esc(k)+'" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="'+esc(el.value)+'"'+(el.classList.contains('rt-locked')?' disabled title="Bạn cùng nhóm đang nhập ô này"':'')+'>';
   });
+  var h='<div class="rs-bg" id="rawSheet"><div class="rs"><div class="rs-head"><div><div class="rs-t">Nhập số liệu thô</div><div class="rs-s">'+esc(rsLabName(c))+'</div></div>'
+    +'<button class="rs-x" onclick="closeRawSheet(true)" aria-label="Đóng">×</button></div><div class="rs-body">'+body;
   h+='</div><div class="rs-foot"><span id="rsCount">'+filled+'/'+total+' ô đã có số liệu</span><button class="btn-primary" onclick="closeRawSheet(true)">Xong & lưu</button></div></div></div>';
   var d=document.createElement('div'); d.innerHTML=h; document.body.appendChild(d.firstChild);
   document.body.classList.add('rs-open');
   var ld=document.getElementById('rawLoading'); if(ld) ld.remove();
   var ins=document.querySelectorAll('#rawSheet .rs-in');
+  var mark=function(inp){ inp.classList.toggle('has', String(inp.value).trim()!==''); };
   ins.forEach(function(inp,i){
+    mark(inp);
     inp.addEventListener('input',function(){
       var el=document.querySelector('#docRoot [data-f="'+inp.dataset.k+'"]'); if(!el) return;
-      el.value=inp.value; el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.value=inp.value; el.dispatchEvent(new Event('input',{bubbles:true})); mark(inp);
       var n=0; ins.forEach(function(x){ if(String(x.value).trim()!=='') n++; });
       document.getElementById('rsCount').textContent=n+'/'+ins.length+' ô đã có số liệu';
     });
@@ -384,21 +486,14 @@ function rawView(gid, lab){
   if(!mod){ alert('Bài chưa có mẫu báo cáo.'); return; }
   modalOpen('Số liệu thô · '+esc(g.name)+' · Bài '+lab, '<div class="muted">Đang tải…</div>', null, 980);
   ensureReportData(gid,g.course,Number(lab)).then(function(data){
-    var d=document.createElement('div'); d.innerHTML=mod.buildDoc('view');
     var f=(data&&data.fields)||{};
-    d.querySelectorAll('input[data-f]').forEach(function(i){
-      var k=i.dataset.f, sp=document.createElement('span');
-      sp.textContent=f[k]==null?'':f[k]; sp.setAttribute('data-k',k);
-      sp.className=keys.indexOf(k)>=0?'lc-v raw':'lc-v';
-      i.replaceWith(sp);
-    });
-    var parts=[];
-    d.querySelectorAll('.instr, table.data').forEach(function(t){
-      if(t.querySelector('.lc-v.raw')){ var w=t.closest('.tscroll')||t; if(parts.indexOf(w)<0) parts.push(w); }
-    });
     var body=document.querySelector('#modalHost .modal-body');
     if(!body) return;
-    body.innerHTML='<p class="tiny muted" style="margin:0 0 10px;">Ô viền xanh: số liệu thô'+(data?'':' · nhóm chưa lưu nội dung')+'</p><div class="lc-view">'+parts.map(function(p){return p.outerHTML;}).join('')+'</div>';
+    var d=document.createElement('div'); d.innerHTML=mod.buildDoc('view');   /* dựng mẫu để dò hàng/cột của từng ô */
+    d.style.cssText='position:absolute;left:-9999px;top:0;'; document.body.appendChild(d);
+    var html=rawMatricesHtml(rawMatrices(d, keys), function(k){ var v=f[k]==null?'':String(f[k]); return '<span class="rs-v'+(v===''?' empty':'')+'" data-k="'+esc(k)+'">'+(v===''?'—':esc(v))+'</span>'; });
+    d.remove();
+    body.innerHTML=(data?'':'<p class="tiny muted" style="margin:0 0 10px;">Nhóm chưa lưu nội dung</p>')+'<div class="lc-view rs-view">'+html+'</div>';
     if(typeof liveWatch==='function') liveWatch('rawview', [{path:'reports/'+gid+'-'+g.course+'-'+lab+'/fields', cb:function(all){
       var box=document.querySelector('#modalHost .lc-view'); if(!box){ liveUnwatch('rawview'); return; }
       Object.keys(all||{}).forEach(function(id){ var e=all[id]; if(!e||e.kind!=='input') return;
@@ -440,19 +535,34 @@ function rawView(gid, lab){
   'body.rs-open{overflow:hidden;}',
   '.rs-bg{position:fixed;inset:0;z-index:90;background:rgba(10,20,30,.45);display:flex;justify-content:center;align-items:flex-end;}',
   '.rs{background:var(--paper,var(--surface));width:100%;max-width:640px;height:92vh;height:92dvh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 30px rgba(0,0,0,.2);}',
-  '@media (min-width:900px){ .rs-bg{align-items:center;} .rs{height:86vh;border-radius:18px;} }',
+  '@media (min-width:700px){ .rs-bg{align-items:center;padding:20px;} .rs{height:auto;max-height:88vh;max-height:88dvh;border-radius:18px;} }',
   '.rs-head{display:flex;justify-content:space-between;align-items:flex-start;padding:16px 18px 10px;border-bottom:1px solid var(--line-soft);}',
   '.rs-t{font-size:17px;font-weight:700;color:var(--ink);}',
   '.rs-s{font-size:12.5px;color:#00796b;}',
   '.rs-x{border:none;background:none;font-size:26px;line-height:1;color:var(--ink-soft);cursor:pointer;}',
   '.rs-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 18px 16px;}',
   '.rs-g{margin-top:12px;}',
-  '.rs-gt{font-size:12.5px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;margin:6px 0 4px;}',
-  '.rs-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line-soft);}',
-  '.rs-l{font-size:14px;color:var(--ink-soft);line-height:1.3;}',
-  '.rs-l b{color:var(--ink);font-weight:600;}',
-  '.rs-in{width:118px;flex:none;padding:10px 12px;font-size:17px;text-align:right;border:1.5px solid rgba(0,137,123,.45);border-radius:10px;background:var(--surface);color:var(--ink);}',
-  '.rs-in:focus{outline:none;border-color:#00897b;box-shadow:0 0 0 3px rgba(0,137,123,.15);}',
+  '.rs-gt{font-size:13px;font-weight:700;color:var(--ink);margin:6px 0 6px;line-height:1.35;}',
+  '.rs-tw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line-soft);border-radius:12px;}',
+  '.rs-tbl{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;}',
+  '.rs-tbl col.rs-c0w{width:96px;}',
+  '@media (min-width:700px){ .rs-tbl col.rs-c0w{width:132px;} }',
+  '.rs-tbl th,.rs-tbl td{border-bottom:1px solid var(--line-soft);padding:5px 6px;text-align:center;}',
+  '.rs-tbl tr:last-child th,.rs-tbl tr:last-child td{border-bottom:none;}',
+  '.rs-tbl thead th{background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-soft);padding:8px 4px;line-height:1.3;}',
+  '.rs-tbl th.rs-c0{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:12px;font-weight:600;color:var(--ink);border-right:1px solid var(--line-soft);word-break:break-word;}',
+  '.rs-tbl thead th.rs-c0{color:var(--ink-soft);font-size:12px;}',
+  '.rs-tbl thead th.rs-top{border-bottom:1px solid var(--line-soft);color:var(--ink);}',
+  '.rs-tbl td{min-width:0;}',
+  '.rs-in{width:100%;min-width:0;box-sizing:border-box;padding:9px 8px;font-size:16px;text-align:center;border:1.5px solid rgba(0,137,123,.35);border-radius:9px;background:var(--paper,#fff);color:var(--ink);}',
+  '.rs-in.has{border-color:rgba(0,137,123,.6);background:rgba(0,137,123,.05);}',
+  '.rs-in:focus{outline:none;border-color:#00897b;box-shadow:0 0 0 3px rgba(0,137,123,.18);}',
+  '.rs-in:disabled{opacity:.55;}',
+  '.rs-v{display:inline-block;min-width:56px;padding:6px 4px;font-family:var(--doc);font-size:14.5px;color:var(--ink);}',
+  '.rs-v.empty{color:var(--ink-soft);opacity:.6;}',
+  '.rs-view .rs-g:first-child{margin-top:0;}',
+  '@media (min-width:700px){ .rs{max-width:760px;} .rs-in{font-size:15px;} }',
+  '@media (max-width:420px){ .rs-body{padding:4px 10px 14px;} .rs-tbl td{padding:4px 3px;} .rs-tbl th.rs-c0{padding-left:8px;} .rs-tbl col.rs-c0w{width:84px;} }',
   '.rs-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-soft);}',
   '.rs-foot .btn-primary{padding:12px 22px;font-size:15px;}',
   '@media (max-width:640px){ .lc-raw{flex-wrap:wrap;} .lc-raw-btn{width:100%;padding:11px;font-size:14px;} }'

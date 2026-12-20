@@ -36,7 +36,7 @@ function liveStop(){
 }
 
 /* ---------- 1. Chuông báo theo lớp ---------- */
-var LIVE_READ={login:1,ping:1,bootstrap:1,getReport:1,makeupOptions:1,saveDraft:1};
+var LIVE_READ={login:1,ping:1,bootstrap:1,getReport:1,makeupOptions:1,saveDraft:1,markLessonRead:1};
 function liveScopes(action, p, res){
   var out=[], add=function(c){ if(c && out.indexOf(String(c))<0) out.push(String(c)); };
   if(action==='addClass') add(res&&res.id);

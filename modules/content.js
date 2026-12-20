@@ -20,8 +20,35 @@ function lcContentBtn(course, lab, cls){
   return '<button class="'+(cls||'btn-ghost btn-sm')+' lcc-btn" onclick="event.stopPropagation();openLabContent(\''+esc(String(course))+'\',\''+esc(String(lab))+'\')">'+LC_IC_DOC+'Nội dung bài</button>';
 }
 
+/* ---------- Đánh dấu SV đã đọc nội dung bài (ẩn nhắc "Đọc trước" trong Việc cần làm) ----------
+   Lưu trên máy chủ (bảng LessonReads, Code.gs v23) để đồng bộ mọi thiết bị; kèm bản lưu trên máy
+   để ẩn ngay cả khi mạng chậm. Tài liệu được GV thay mới sau lần đọc thì nhắc lại. */
+function lcReadKey(){ return 'eiu-lread-'+((S.user&&S.user.id)||''); }
+function lcLocalReads(){ try { return JSON.parse(localStorage.getItem(lcReadKey())||'{}')||{}; } catch(e){ return {}; } }
+function lcReadAt(course, lab){
+  var k=String(course)+'|'+String(lab), best=lcLocalReads()[k]||'';
+  (DB.lessonReads||[]).forEach(function(r){
+    if (S.user && String(r.studentId)===String(S.user.id) && String(r.course)===String(course) && String(r.lab)===String(lab) && r.at>best) best=r.at;
+  });
+  return best;
+}
+/* đã đọc bản tài liệu hiện tại chưa */
+function lcIsRead(course, lab){
+  var it=lcContentOf(course, lab), at=lcReadAt(course, lab);
+  if (!at) return false;
+  return !(it && it.updatedAt && new Date(it.updatedAt) > new Date(at));
+}
+function lcMarkRead(course, lab){
+  if (!S.user || isStaff()) return;
+  var now=new Date().toISOString(), m=lcLocalReads(); m[String(course)+'|'+String(lab)]=now;
+  try { localStorage.setItem(lcReadKey(), JSON.stringify(m)); } catch(e){}
+  DB.lessonReads=(DB.lessonReads||[]).filter(function(r){ return !(String(r.studentId)===String(S.user.id) && String(r.course)===String(course) && String(r.lab)===String(lab)); });
+  DB.lessonReads.push({studentId:S.user.id, course:String(course), lab:String(lab), at:now});
+  if ((S.gasVer||0) >= 23) gasPost('markLessonRead',{course:String(course), lab:String(lab)}).catch(function(){});
+}
 function openLabContent(course, lab){
   var it = lcContentOf(course, lab); if (!it) return;
+  lcMarkRead(course, lab);
   var mod = (typeof getLabModule==='function') ? getLabModule(course, isFinite(Number(lab))?Number(lab):lab) : null;
   var title = 'Bài '+lab+(mod&&mod.title ? ' — '+mod.title : '');
   closeLabContent();
@@ -42,6 +69,10 @@ function closeLabContent(){
   var x = document.getElementById('lccView'); if (x) x.remove();
   document.body.classList.remove('lcc-open');
   document.removeEventListener('keydown', lcEsc);
+  /* SV đang ở trang chính: vẽ lại để mục "Đọc trước" biến mất khỏi Việc cần làm */
+  if (x && S.user && !isStaff() && S.lab==null && typeof renderLabsList==='function'){
+    var g=groupOf(S.user.groupId); if (g){ var y=window.scrollY; renderLabsList(g); window.scrollTo(0,y); }
+  }
 }
 
 /* ---------- SV: tab "Bài học" — danh sách bài của môn, bấm để mở PDF ---------- */
@@ -65,7 +96,8 @@ function studentContentTab(g){
     h += '<button class="lcl-item'+(it?'':' off')+(isNext?' next':'')+'"'+(it?' onclick="openLabContent(\''+esc(String(g.course))+'\',\''+esc(String(l.no))+'\')"':' disabled')+'>'
       + '<span class="lcl-no">'+esc(String(l.no))+'</span>'
       + '<span class="lcl-body"><span class="lcl-name">'+esc(title)+'</span>'
-      + '<span class="lcl-meta">'+(isNext?'<b>Bài buổi TN tới</b> · ':'')+(it?'PDF · cập nhật '+fmtDT(it.updatedAt):'Giảng viên chưa đăng tài liệu')+'</span></span>'
+      + '<span class="lcl-meta">'+(isNext?'<b>Bài buổi TN tới</b> · ':'')+(it?'PDF · cập nhật '+fmtDT(it.updatedAt):'Giảng viên chưa đăng tài liệu')
+      + (it&&lcIsRead(g.course, l.no)?' · <span class="lcl-read">✓ Đã đọc</span>':'')+'</span></span>'
       + (it?'<span class="lcl-go">'+LC_IC_DOC+'<span>Xem</span></span>':'')
       + '</button>';
   });
@@ -158,6 +190,7 @@ function lcDelete(course, lab){
   '.lcl-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}',
   '.lcl-name{font-size:15px;font-weight:600;line-height:1.35;}',
   '.lcl-meta{font-size:12.5px;color:var(--ink-soft);}',
+  '.lcl-read{color:#2e7d32;font-weight:600;}',
   '.lcl-meta b{color:var(--accent-text);}',
   '.lcl-go{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;}',
   '.lcl-go svg{width:16px;height:16px;}',
