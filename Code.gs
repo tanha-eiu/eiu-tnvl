@@ -1,7 +1,7 @@
 /* Số phiên bản của file này. Giao diện đọc số này để biết Apps Script đã được
    dán lại và deploy chưa — nếu còn bản cũ thì báo thẳng trên màn hình thay vì
    âm thầm thiếu dữ liệu. TĂNG SỐ NÀY mỗi lần sửa Code.gs. */
-var GAS_VER = 23;
+var GAS_VER = 27;
 
 /* ===================== KHỞI TẠO (chạy 1 lần) ===================== */
 function initializeSheets(){
@@ -20,6 +20,7 @@ function initializeSheets(){
   setupSheet(ss,'LabContent',LC_COLS);
   setupSheet(ss,'Deductions',DED_COLS);
   setupSheet(ss,'LessonReads',LR_COLS);
+  setupSheet(ss,'AccessLog',ACC_COLS);
 
   var users = ss.getSheetByName('Users');
   if (users.getLastRow() < 2) {
@@ -64,13 +65,13 @@ function jsonOut(obj){
    3) KHOÁ GHI (LockService): mọi thao tác ghi chạy lần lượt, không ghi đè nhau.
    ===================================================================== */
 var PUBLIC_ACTIONS = { ping:1, login:1 };
-var READ_ACTIONS   = { ping:1, login:1, bootstrap:1, getReport:1, makeupOptions:1 };
-var STAFF_ACTIONS  = { saveGrade:1, saveAssess:1, importStudents:1, addAccount:1, deleteAccount:1, addClass:1, editClass:1,
+var READ_ACTIONS   = { ping:1, login:1, bootstrap:1, getReport:1, makeupOptions:1, accessStats:1 };
+var STAFF_ACTIONS  = { changePassword:1, resetPassword:1, accessStats:1, saveGrade:1, saveAssess:1, importStudents:1, addAccount:1, deleteAccount:1, addClass:1, editClass:1,
   deleteClass:1, addGroup:1, addMember:1, addMembers:1, publishGrades:1, removeMember:1, unlockReport:1, renameGroup:1,
   deleteGroup:1, saveSchedule:1, setAttendance:1, saveAttendConfig:1, saveClassAttend:1, rawConfirm:1, rawReopen:1,
   returnReport:1, saveSkills:1, saveSkillConfig:1, uploadContent:1, deleteContent:1,
   addDeduction:1, delDeduction:1, setCoTeachers:1 };
-var USER_WRITE_ACTIONS = { importStudents:1, addAccount:1, deleteAccount:1, addMember:1, addMembers:1, removeMember:1,
+var USER_WRITE_ACTIONS = { changePassword:1, resetPassword:1, importStudents:1, addAccount:1, deleteAccount:1, addMember:1, addMembers:1, removeMember:1,
   deleteGroup:1, deleteClass:1, editClass:1, addGroup:1, renameGroup:1 };
 var TOKEN_DAYS = 14;
 
@@ -112,12 +113,15 @@ function teacherScopeOK(action, p, caller){
 function handle(action, p){
   p = p || {};
   if (!PUBLIC_ACTIONS[action]){
-    var uid = verifyToken(p.token);
-    if (!uid) return { ok:false, error:'auth' };
+    var sub = verifyToken(p.token);
+    if (!sub) return { ok:false, error:'auth' };
+    var bar = sub.lastIndexOf('|'), uid = bar>=0 ? sub.slice(0,bar) : sub, tver = bar>=0 ? sub.slice(bar+1) : '';
     p.uid = uid;                                   /* ghi đè mọi uid tự khai */
     var caller = callerOf(p);
     if (!caller){ usersCacheClear(); caller = callerOf(p); }   /* tài khoản mới thêm tay vào sheet */
     if (!caller) return { ok:false, error:'auth' };
+    if (String(caller.pwVer||'')!==tver) return { ok:false, error:'auth' };   /* mật khẩu đã đổi/reset */
+    if (caller.pwMust && action!=='changePassword' && action!=='bootstrap') return { ok:false, error:'mustChange' };
     if (STAFF_ACTIONS[action] && !isStaffU(caller)) return { ok:false, error:'forbidden' };
     if (caller.role==='teacher' && !teacherScopeOK(action, p, caller)) return { ok:false, error:'forbidden' };
     if (!isStaffU(caller) && p.groupId!==undefined && p.groupId!==null && p.groupId!==''
@@ -147,8 +151,10 @@ function tokenSecret(){
 function tokenSign(body){
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, tokenSecret())).replace(/=+$/,'');
 }
-function makeToken(uid){
-  var body = Utilities.base64EncodeWebSafe(String(uid)).replace(/=+$/,'') + '.' + (Date.now() + TOKEN_DAYS*86400000);
+function makeToken(uid, pwVer){
+  /* v24: kèm "phiên bản mật khẩu" của tài khoản GV — đổi/reset mật khẩu thì mọi phiên cũ hết hiệu lực */
+  var sub = String(uid) + (pwVer ? '|' + pwVer : '');
+  var body = Utilities.base64EncodeWebSafe(sub).replace(/=+$/,'') + '.' + (Date.now() + TOKEN_DAYS*86400000);
   return body + '.' + tokenSign(body);
 }
 function verifyToken(t){
@@ -168,18 +174,23 @@ function usersCached(){
   var cache = CacheService.getScriptCache(), hit = cache.get('users_v15');
   if (hit){ try { return JSON.parse(hit); } catch(e){} }
   var list = readSheet('Users').map(function(u){
-    return { id:u.id, name:u.name, email:u.email, role:u.role, groupId:u.groupId, classId:u.classId, mssv:u.mssv };
+    return { id:u.id, name:u.name, email:u.email, role:u.role, groupId:u.groupId, classId:u.classId, mssv:u.mssv,
+             pwVer: String(u.pwVer||''), pwMust: isTrue(u.pwMust) };
   });
   var js = JSON.stringify(list);
   if (js.length < 95000) cache.put('users_v15', js, 300);
   return list;
 }
 function usersCacheClear(){ try { CacheService.getScriptCache().remove('users_v15'); } catch(e){} }
+function isTrue(v){ return v===true || String(v).toUpperCase()==='TRUE'; }
 
 function route(action, p){
   switch(action){
     case 'ping':            return { ok:true, ver:GAS_VER, time:new Date().toISOString() };
     case 'login':            return doLogin(p.id, p.pass);
+    case 'changePassword':   return doChangePassword(p);
+    case 'accessStats':      return doAccessStats(p);
+    case 'resetPassword':    return doResetPassword(p);
     case 'bootstrap':        return doBootstrap(p);
     case 'getReport':        return doGetReport(p.groupId, p.course, Number(p.lab));
     case 'saveDraft':        return doSaveDraft(p);
@@ -234,8 +245,9 @@ function route(action, p){
    lần đọc sau tự lấy dữ liệu mới. Thao tác ghi luôn đọc thẳng từ Sheets.
    ===================================================================== */
 var CACHE_READ = false;
-var ALL_SHEETS = ['Users','Classes','Groups','Reports','Sessions','Attendance','Absences','Makeups','Config','Skills','LabContent','Assess','Deductions','LessonReads'];
+var ALL_SHEETS = ['Users','Classes','Groups','Reports','Sessions','Attendance','Absences','Makeups','Config','Skills','LabContent','Assess','Deductions','LessonReads','AccessLog'];
 var WRITE_SHEETS = {
+  changePassword:['Users'], resetPassword:['Users'],
   saveDraft:['Reports'], setDone:['Reports'], submitAll:['Reports'], saveGrade:['Reports'], unlockReport:['Reports'],
   rawConfirm:['Reports'], rawReopen:['Reports'], returnReport:['Reports'], resubmitReport:['Reports'],
   checkIn:['Attendance'], setAttendance:['Attendance'], reportAbsence:['Absences'],
@@ -374,7 +386,10 @@ function doPublishGrades(p){
   if (row < 0) return { ok:false, error:'class-not-found' };
   var col = classPublishCol();
   var val = p.on ? new Date().toISOString() : '';
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Classes').getRange(row, col).setValue(val);
+  var rg = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Classes').getRange(row, col);
+  var was = rg.getValue();
+  rg.setValue(val);
+  if (val && !was) mailSafe(function(){ var c = classById(p.classId); if (c) mailOnPublish(c, p); });
   return { ok:true, published: val };
 }
 
@@ -559,7 +574,7 @@ function ensureCols(sheetName, names){
   headers.forEach(function(h,i){ if (h!=='') map[h] = i+1; });
   return map;
 }
-var CLASS_EXTRA_COLS = ['coTeachers','teacherId','labDay','labStart','labEnd','repDay','repStart','repEnd','firstDate','rotationJSON','attJSON'];
+var CLASS_EXTRA_COLS = ['coTeachers','teacherId','labDay','labStart','labEnd','repDay','repStart','repEnd','firstDate','rotationJSON','attJSON','mailRemind'];
 
 /* Ngày giờ lưu dạng chữ. Gõ "2026-12-23" hay "07:30" vào ô, Google Sheets tự
    đổi thành kiểu ngày/giờ rồi trả về Date — lệch múi giờ và sai định dạng. Dấu
@@ -576,12 +591,105 @@ function cellTime(v){
 
 /* ===================== TÀI KHOẢN / ĐĂNG NHẬP ===================== */
 function doLogin(id, pass){
-  var u = readSheet('Users').find(function(x){
-    return String(x.id)===String(id) && String(x.pass)===String(pass);
-  });
+  var u = readSheet('Users').find(function(x){ return String(x.id)===String(id); });
   if (!u) return { ok:false };
-  return { ok:true, token: makeToken(u.id), user:{ id:u.id, name:u.name, email:u.email, role:u.role,
-    groupId: u.groupId || null, classId: u.classId || null } };
+  if (u.role==='student'){                          /* sinh viên: giữ như cũ (mật khẩu mặc định) */
+    if (String(u.pass)!==String(pass)) return { ok:false };
+    logAccess(u);
+    return { ok:true, token: makeToken(u.id), user:{ id:u.id, name:u.name, email:u.email, role:u.role,
+      groupId: u.groupId || null, classId: u.classId || null } };
+  }
+  return staffLogin(u, String(pass==null?'':pass));
+}
+
+/* ===================== MẬT KHẨU GIẢNG VIÊN (v24) =====================
+   - Lưu dạng băm một chiều có muối: pwHash = "v1$<salt>$<vòng lặp>$<base64>"; cột pass để trống.
+   - Tài khoản cũ còn mật khẩu chữ rõ: đăng nhập đúng lần đầu sẽ tự chuyển sang dạng băm.
+   - Sai 5 lần liên tiếp: khoá 10 phút. Admin chỉ reset (cấp mật khẩu tạm), không xem được mật khẩu.
+   - pwVer tăng mỗi lần đổi/reset → các phiên đăng nhập cũ hết hiệu lực.
+   - v25: chỉ GV đổi được mật khẩu; mật khẩu admin cố định (giữ trong sheet, không khoá);
+          admin reset GV về mật khẩu mặc định PW_RESET và GV phải đổi ở lần đăng nhập tới.   */
+var PW_RESET = '12345678';
+var PW_COLS = ['pwHash','pwMust','pwFails','pwLock','pwVer'];
+var PW_ITER = 1000, PW_MIN = 8, PW_MAX_FAIL = 5, PW_LOCK_MIN = 10;
+function b64(bytes){ return Utilities.base64Encode(bytes); }
+function pwHashOf(pass, salt, iter){
+  var b = Utilities.computeHmacSha256Signature(String(pass), String(salt));
+  for (var i=1; i<iter; i++) b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, b);
+  return b64(b);
+}
+function pwMake(pass){
+  var salt = Utilities.getUuid().replace(/-/g,'');
+  return 'v1$' + salt + '$' + PW_ITER + '$' + pwHashOf(pass, salt, PW_ITER);
+}
+function pwCheck(stored, pass){
+  var p = String(stored||'').split('$'); if (p.length!==4 || p[0]!=='v1') return false;
+  var h = pwHashOf(pass, p[1], Number(p[2])||PW_ITER), a = p[3];
+  if (h.length!==a.length) return false;
+  var d = 0; for (var i=0;i<h.length;i++) d |= h.charCodeAt(i) ^ a.charCodeAt(i);
+  return d===0;
+}
+function ensureUserPwCols(){
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Users');
+  var hdr = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(String);
+  PW_COLS.forEach(function(c){ if (hdr.indexOf(c)<0){ hdr.push(c); sh.getRange(1,hdr.length).setValue(c); } });
+  return { sh:sh, hdr:hdr };
+}
+/* ghi các trường của một tài khoản (theo tên cột) */
+function userSet(id, vals){
+  var T = ensureUserPwCols(), sh = T.sh, hdr = T.hdr, last = sh.getLastRow(); if (last<2) return false;
+  var ids = sh.getRange(2,1,last-1,1).getValues();
+  for (var i=0;i<ids.length;i++) if (String(ids[i][0])===String(id)){
+    Object.keys(vals).forEach(function(k){ var c = hdr.indexOf(k); if (c>=0) sh.getRange(i+2, c+1).setValue(vals[k]); });
+    usersCacheClear(); bumpSheets(['Users']);
+    return true;
+  }
+  return false;
+}
+function staffLogin(u, pass){
+  if (u.role==='admin'){                           /* admin: mật khẩu cố định, không mã hoá, không khoá */
+    var okA = u.pwHash ? pwCheck(u.pwHash, pass) : (String(u.pass)!=='' && String(u.pass)===pass);
+    if (!okA) return { ok:false };
+    return { ok:true, token: makeToken(u.id, String(u.pwVer||'')), mustChange:false,
+      user:{ id:u.id, name:u.name, email:u.email, role:u.role, groupId:null, classId:null } };
+  }
+  var lock = u.pwLock ? new Date(u.pwLock) : null;
+  if (lock && lock > nowDate()) return { ok:false, error:'locked', until: lock.toISOString() };
+  var good = u.pwHash ? pwCheck(u.pwHash, pass) : (String(u.pass)!=='' && String(u.pass)===pass);
+  if (!good){
+    var n = (Number(u.pwFails)||0) + 1;
+    var v = { pwFails: n>=PW_MAX_FAIL ? 0 : n };
+    if (n>=PW_MAX_FAIL) v.pwLock = new Date(nowDate().getTime() + PW_LOCK_MIN*60000).toISOString();
+    userSet(u.id, v);
+    return n>=PW_MAX_FAIL ? { ok:false, error:'locked', until:v.pwLock } : { ok:false };
+  }
+  var upd = {};
+  if (!u.pwHash){ upd.pwHash = pwMake(pass); upd.pass = ''; }        /* chuyển tài khoản cũ sang dạng băm */
+  if (Number(u.pwFails) || u.pwLock){ upd.pwFails = 0; upd.pwLock = ''; }
+  if (Object.keys(upd).length) userSet(u.id, upd);
+  return { ok:true, token: makeToken(u.id, String(u.pwVer||'')), mustChange: isTrue(u.pwMust),
+    user:{ id:u.id, name:u.name, email:u.email, role:u.role, groupId:u.groupId||null, classId:u.classId||null } };
+}
+function doChangePassword(p){
+  var u = readSheet('Users').find(function(x){ return String(x.id)===String(p.uid); });
+  if (!u || u.role!=='teacher') return { ok:false, error:'forbidden' };   /* chỉ tài khoản giảng viên */
+  var oldP = String(p.oldPass==null?'':p.oldPass), newP = String(p.newPass==null?'':p.newPass);
+  var good = u.pwHash ? pwCheck(u.pwHash, oldP) : String(u.pass)===oldP;
+  if (!good) return { ok:false, error:'wrong' };
+  if (newP.length < PW_MIN) return { ok:false, error:'short' };
+  if (newP===oldP) return { ok:false, error:'same' };
+  var ver = String((Number(u.pwVer)||0) + 1);
+  userSet(u.id, { pwHash: pwMake(newP), pass:'', pwMust:false, pwFails:0, pwLock:'', pwVer:ver });
+  return { ok:true, token: makeToken(u.id, ver) };
+}
+function doResetPassword(p){
+  var users = readSheet('Users'), caller = callerOf(p, users);
+  if (!isAdminU(caller)) return { ok:false, error:'forbidden' };
+  var t = users.find(function(x){ return String(x.id)===String(p.id); });
+  if (!t || t.role!=='teacher') return { ok:false, error:'notTeacher' };
+  var ver = String((Number(t.pwVer)||0) + 1);
+  userSet(t.id, { pwHash: pwMake(PW_RESET), pass:'', pwMust:true, pwFails:0, pwLock:'', pwVer:ver });
+  return { ok:true, temp: PW_RESET };
 }
 function doAddAccount(p){
   var users = readSheet('Users');
@@ -592,9 +700,11 @@ function doAddAccount(p){
   if (role==='teacher' && !isAdminU(caller)) return { ok:false, error:'forbidden' };
   if (users.some(function(u){ return String(u.id)===String(p.id); })) return { ok:false, error:'exists' };
   ensureUserMssvCol();
+  if (role==='teacher' && String(p.pass||'').length < PW_MIN) return { ok:false, error:'short' };
   SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Users')
-    .appendRow([p.id, p.pass, p.name, p.email||'', role, '', role==='student' ? (p.classId||'') : '',
+    .appendRow([p.id, role==='teacher' ? '' : p.pass, p.name, p.email||'', role, '', role==='student' ? (p.classId||'') : '',
                 role==='student' ? (p.mssv || p.pass || '') : '']);
+  if (role==='teacher') userSet(p.id, { pwHash: pwMake(p.pass), pwMust:true, pwVer:'1' });   /* GV đổi mật khẩu ở lần đăng nhập đầu */
   return { ok:true };
 }
 function doDeleteAccount(p){
@@ -679,7 +789,7 @@ function doBootstrap(p){
       repDay: c.repDay===''||c.repDay==null ? '' : Number(c.repDay),
       repStart: cellTime(c.repStart), repEnd: cellTime(c.repEnd),
       firstDate: cellDate(c.firstDate),
-      rotation: rot, att: att };
+      rotation: rot, att: att, mailRemind: truthyCell(c.mailRemind) };
   });
 
   var reports = readSheetSkip('Reports', ['dataJSON','contribJSON']).filter(function(r){
@@ -727,7 +837,8 @@ function doBootstrap(p){
            skillCfg: readSkillCfg(), skillEvals: skillEvalsFor(caller, visClass, visUser),
            labContent: readLabContent(),
            deductions: deductionsFor(caller, visClass),
-           lessonReads: lessonReadsFor(caller, visUser) };
+           lessonReads: lessonReadsFor(caller, visUser),
+           pwMust: isStaffU(caller) && isTrue(caller.pwMust) };
 }
 
 /* ===================== BÁO CÁO ===================== */
@@ -952,6 +1063,7 @@ function writeClassExtras(sh, row, p, cols){
   put('repDay',   p.repDay===undefined ? undefined : (p.repDay===''?'':Number(p.repDay)));
   put('repStart', p.repStart===undefined ? undefined : asText(p.repStart));
   put('repEnd',   p.repEnd===undefined ? undefined : asText(p.repEnd));
+  if (cols.mailRemind) put('mailRemind', p.mailRemind===undefined ? undefined : (p.mailRemind ? 'TRUE' : ''));
 }
 function doAddClass(p){
   var caller = callerOf(p);
@@ -966,6 +1078,7 @@ function doAddClass(p){
   var cDl = classDeadlineCol();
   sh.getRange(row, cDl).setValue(p.deadline ? new Date(p.deadline) : '');
   writeClassExtras(sh, row, p, cols);
+  mailSafe(function(){ mailScheduleClass(id, p); });
   return { ok:true, id:id };
 }
 function doEditClass(p){
@@ -982,6 +1095,7 @@ function doEditClass(p){
   var cDl = classDeadlineCol();
   sh.getRange(row, cDl).setValue(p.deadline ? new Date(p.deadline) : '');
   writeClassExtras(sh, row, p, cols);
+  mailSafe(function(){ mailScheduleClass(p.id, p); });
   var gsh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Groups');
   var gv = gsh.getDataRange().getValues();
   for (var i=1; i<gv.length; i++){
@@ -1520,6 +1634,7 @@ function doRawReopen(p){
   var until = new Date(p.until);
   if (isNaN(until.getTime())) return { ok:false, error:'bad-time' };
   upsertReportRow(p.groupId, p.course, Number(p.lab), { rawState:'', rawOpenUntil: until.toISOString() });
+  mailSafe(function(){ mailOnRawReopen(p, until.toISOString()); });
   return { ok:true };
 }
 /* GV trả riêng một bài về cho nhóm chỉnh sửa, kèm nhận xét và hạn nộp lại. */
@@ -1536,6 +1651,7 @@ function doReturnReport(p){
                 returnedAt:nowDate().toISOString(), resubmittedAt:'' };
   if (cur.grade!=='' && cur.grade!=null){ patch.prevGrade = cur.grade; patch.grade = ''; }
   upsertReportRow(p.groupId, p.course, Number(p.lab), patch);
+  mailSafe(function(){ mailOnReturn(p, patch.returnDeadline); });
   return { ok:true };
 }
 /* Nhóm nộp lại bài đã sửa — chỉ trước hạn GV đặt. */
@@ -1549,6 +1665,242 @@ function doResubmitReport(p){
   var now = nowDate().toISOString();
   upsertReportRow(p.groupId, p.course, Number(p.lab), { status:'resubmitted', resubmittedAt:now });
   return { ok:true, resubmittedAt:now };
+}
+
+/* ===================== THÔNG BÁO EMAIL (v27) =====================
+   - Thao tác của GV chỉ ghi thư vào sheet MailQueue (nhanh, không chờ gửi).
+   - Trigger 1 phút/lần gửi lần lượt; nhắc hạn nộp lại được hẹn giờ (sendAt).
+   - Tài khoản Google Workspace (@eiu.edu.vn): gửi từ địa chỉ noreply của tên miền.
+   - Email SV: cột email, nếu trống thì <id>@eiu.edu.vn.
+   - Lỗi gửi thư không bao giờ làm hỏng thao tác chính của GV.              */
+var MAIL_COLS = ['id','createdAt','sendAt','kind','to','subject','html','status','sentAt','error','checkJSON'];
+var MAIL_DOMAIN = 'eiu.edu.vn', MAIL_NAME = 'Thí nghiệm Vật lý EIU';
+var MAIL_PER_RUN = 60, MAIL_RUN_MS = 45000, MAIL_KEEP_DAYS = 14, MAIL_REMIND_H = 24;
+
+function mailOf(u){
+  var e = String(u && u.email || '').trim();
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return e;
+  var id = String(u && u.id || '').trim();
+  return id ? (id.indexOf('@')>=0 ? id : id + '@' + MAIL_DOMAIN) : '';
+}
+function mailEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function mailTime(iso){ var d = new Date(iso); return isNaN(d.getTime()) ? '' : tzFmt(d, 'HH:mm, dd/MM/yyyy'); }
+var MAIL_APP_URL = 'https://tanha-eiu.github.io/eiu-tnvl/';
+function mailAppUrl(){ return MAIL_APP_URL; }
+function mailLabName(p){ return String(p.labName || ('Bài ' + p.lab)); }
+function mailHtml(title, name, paras, url){
+  var b = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1f2937;font-size:14px;line-height:1.55">'
+    + '<div style="background:#0b3d91;color:#fff;padding:14px 20px;border-radius:8px 8px 0 0;font-size:15px;font-weight:bold">' + MAIL_NAME + '</div>'
+    + '<div style="border:1px solid #e5e7eb;border-top:0;padding:20px;border-radius:0 0 8px 8px">'
+    + '<p style="margin:0 0 12px;font-size:16px;font-weight:bold">' + mailEsc(title) + '</p>'
+    + '<p style="margin:0 0 12px">Chào ' + mailEsc(name || 'bạn') + ',</p>';
+  paras.forEach(function(x){ b += '<p style="margin:0 0 12px">' + x + '</p>'; });
+  if (url) b += '<p style="margin:18px 0"><a href="' + mailEsc(url) + '" style="background:#0b3d91;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block">Mở hệ thống</a></p>';
+  b += '<p style="margin:18px 0 0;font-size:12px;color:#6b7280">Email gửi tự động từ hệ thống Thí nghiệm Vật lý – EIU. Vui lòng không trả lời email này.</p></div></div>';
+  return b;
+}
+function mailQueueSheet(){ return sheetWith('MailQueue', MAIL_COLS); }
+/* items: [{to, subject, html, sendAt?, kind, check?}] */
+function mailEnqueue(items){
+  items = (items||[]).filter(function(x){ return x && x.to; });
+  if (!items.length) return 0;
+  var sh = mailQueueSheet(), now = nowDate(), rows = items.map(function(x){
+    var at = x.sendAt ? new Date(x.sendAt) : now;
+    return [Utilities.getUuid().slice(0,12), now.toISOString(), at.toISOString(), x.kind||'', x.to, x.subject, x.html,
+            'pending', '', '', x.check ? JSON.stringify(x.check) : ''];
+  });
+  sh.getRange(sh.getLastRow()+1, 1, rows.length, MAIL_COLS.length).setValues(rows);
+  var props = PropertiesService.getScriptProperties();
+  var next = Number(props.getProperty('MAIL_NEXT')) || Infinity;
+  rows.forEach(function(r){ next = Math.min(next, new Date(r[2]).getTime()); });
+  props.setProperty('MAIL_NEXT', String(next));
+  mailEnsureTrigger();
+  return rows.length;
+}
+function mailEnsureTrigger(){
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('MAIL_TRIG')) return;
+  try {
+    var has = ScriptApp.getProjectTriggers().some(function(t){ return t.getHandlerFunction()==='processMailQueue'; });
+    if (!has) ScriptApp.newTrigger('processMailQueue').timeBased().everyMinutes(1).create();
+    props.setProperty('MAIL_TRIG', '1');
+  } catch(e){ /* chưa cấp quyền: chạy setupMail() trong trình soạn */ }
+}
+function mailStudents(filter){
+  return readSheet('Users').filter(function(u){ return u.role==='student' && filter(u); });
+}
+function mailSafe(fn){ try { fn(); } catch(e){ try { Logger.log('mail: ' + e); } catch(_){} } }
+
+/* 1. Công bố điểm → cả lớp */
+function mailOnPublish(cls, p){
+  var url = mailAppUrl(p), sv = mailStudents(function(u){ return String(u.classId)===String(cls.id); });
+  mailEnqueue(sv.map(function(u){ return { kind:'publish', to:mailOf(u),
+    subject:'[TN Vật lý] Đã công bố điểm thí nghiệm – ' + cls.course + ' · ' + cls.name,
+    html: mailHtml('Đã công bố điểm thí nghiệm', u.name, [
+      'Giảng viên đã công bố điểm thí nghiệm học phần <b>' + mailEsc(cls.course) + '</b>, lớp <b>' + mailEsc(cls.name) + '</b>.',
+      'Đăng nhập hệ thống để xem điểm chi tiết của bạn.'], url) }; }));
+}
+/* 2 + 4. Trả bài yêu cầu sửa → nhóm; nhắc trước hạn 24 giờ chỉ khi GV chọn (p.remind) */
+function mailOnReturn(p, deadlineIso){
+  var url = mailAppUrl(p), lab = mailLabName(p), sv = mailStudents(function(u){ return String(u.groupId)===String(p.groupId); });
+  var dl = new Date(deadlineIso), remindAt = new Date(dl.getTime() - MAIL_REMIND_H*3600000), items = [];
+  var note = mailEsc(p.note||'').replace(/\n/g,'<br>');
+  sv.forEach(function(u){
+    items.push({ kind:'return', to:mailOf(u),
+      subject:'[TN Vật lý] Yêu cầu chỉnh sửa báo cáo – ' + p.course + ' · ' + lab,
+      html: mailHtml('Yêu cầu chỉnh sửa báo cáo', u.name, [
+        'Giảng viên đã trả báo cáo <b>' + mailEsc(lab) + '</b> (' + mailEsc(p.course) + ') để nhóm chỉnh sửa.',
+        '<b>Nhận xét:</b><br>' + note,
+        '<b>Hạn nộp lại:</b> ' + mailTime(deadlineIso) + '. Quá hạn hệ thống sẽ tự khoá bài.'], url) });
+    if (p.remind && remindAt.getTime() > nowDate().getTime() + 3600000) items.push({ kind:'remind', to:mailOf(u), sendAt:remindAt,
+      check:{ groupId:String(p.groupId), course:p.course, lab:Number(p.lab), deadline:deadlineIso },
+      subject:'[TN Vật lý] Nhắc hạn nộp lại báo cáo – ' + p.course + ' · ' + lab,
+      html: mailHtml('Sắp hết hạn nộp lại báo cáo', u.name, [
+        'Báo cáo <b>' + mailEsc(lab) + '</b> (' + mailEsc(p.course) + ') của nhóm bạn chưa được nộp lại.',
+        '<b>Hạn nộp lại:</b> ' + mailTime(deadlineIso) + ' (còn khoảng ' + MAIL_REMIND_H + ' giờ).'], url) });
+  });
+  mailEnqueue(items);
+}
+/* 3. Mở lại số liệu thô → nhóm */
+function mailOnRawReopen(p, untilIso){
+  var url = mailAppUrl(p), lab = mailLabName(p), sv = mailStudents(function(u){ return String(u.groupId)===String(p.groupId); });
+  mailEnqueue(sv.map(function(u){ return { kind:'raw', to:mailOf(u),
+    subject:'[TN Vật lý] Mở lại nhập số liệu thô – ' + p.course + ' · ' + lab,
+    html: mailHtml('Mở lại nhập số liệu thô', u.name, [
+      'Giảng viên đã mở lại phần số liệu thô <b>' + mailEsc(lab) + '</b> (' + mailEsc(p.course) + ') để nhóm nhập/sửa.',
+      '<b>Mở đến:</b> ' + mailTime(untilIso) + '. Sau thời điểm này hệ thống tự khoá.'], url) }; }));
+}
+
+/* 5. Nhắc hạn nộp báo cáo của lớp (tuỳ chọn theo lớp: cột mailRemind).
+   Khi lưu lớp: hẹn 1 "mốc" classRemind lúc (hạn nộp − 24 giờ). Đến giờ, trigger
+   mới xét nhóm nào còn bài chưa nộp và tạo thư cho SV các nhóm đó.
+   Đổi hạn / tắt tuỳ chọn → mốc cũ tự bỏ (so lại khi đến giờ). */
+function truthyCell(v){ return v===true || String(v).toUpperCase()==='TRUE' || v===1 || v==='1'; }
+function mailScheduleClass(classId, p){
+  if (p.labNames){
+    var ln = typeof p.labNames==='string' ? p.labNames : JSON.stringify(p.labNames);
+    if (p.course && cfgGet('labNames:'+p.course)!==ln) cfgSet('labNames:'+p.course, ln);
+  }
+  if (!p.mailRemind || !p.deadline) return 0;
+  var dl = new Date(p.deadline); if (isNaN(dl.getTime())) return 0;
+  var now = nowDate().getTime(), at = dl.getTime() - MAIL_REMIND_H*3600000;
+  if (dl.getTime() - now < 3600000) return 0;            /* còn dưới 1 giờ: không nhắc */
+  if (at < now) at = now;                                 /* đặt hạn khi đã vào 24 giờ cuối: nhắc ngay */
+  var dlIso = dl.toISOString(), sh = mailQueueSheet(), last = sh.getLastRow();
+  if (last >= 2){
+    var v = sh.getRange(2,1,last-1,MAIL_COLS.length).getValues(), ck = MAIL_COLS.indexOf('checkJSON');
+    var dup = v.some(function(r){ if (r[3]!=='classRemind' || r[7]!=='pending') return false;
+      var c = parseJSONSafe(r[ck], {}) || {}; return String(c.classId)===String(classId) && c.deadline===dlIso; });
+    if (dup) return 0;
+  }
+  return mailEnqueue([{ kind:'classRemind', to:'class:'+classId, subject:'', html:'', sendAt:new Date(at),
+                        check:{ classId:String(classId), deadline:dlIso } }]);
+}
+var SUBMITTED_ST = { submitted:1, graded:1, resubmitted:1, returned:1 };
+/* Đến giờ nhắc: trả về danh sách thư cho SV thuộc các nhóm còn bài chưa nộp. */
+function mailClassRemindItems(ck){
+  var cls = classById(ck.classId);
+  if (!cls || !truthyCell(cls.mailRemind) || !cls.deadline) return null;
+  if (new Date(cls.deadline).toISOString()!==ck.deadline) return null;
+  if (nowDate() > new Date(ck.deadline)) return null;
+  var names = parseJSONSafe(cfgGet('labNames:'+cls.course), {}) || {};
+  var allLabs = Object.keys(names);
+  var rot = parseJSONSafe(cls.rotationJSON, {}) || {};
+  var tnNos = classSessions(cls.id).filter(function(x){ return x.kind==='tn'; }).map(function(x){ return String(x.no); });
+  var groups = readSheet('Groups').filter(function(g){ return String(g.classId)===String(cls.id); });
+  var reps = readSheetSkip('Reports',['dataJSON','contribJSON','rawJSON']);
+  var users = readSheet('Users'), url = mailAppUrl(), dlTxt = mailTime(ck.deadline), items = [];
+  groups.forEach(function(g){
+    var labs = {};
+    tnNos.forEach(function(no){ var l = (rot[no]||{})[g.id]; if (l!=null && l!=='') labs[String(l)] = 1; });
+    var need = Object.keys(labs); if (!need.length) need = allLabs.slice();
+    var miss = need.filter(function(l){
+      var r = reps.filter(function(x){ return String(x.groupId)===String(g.id) && x.course===cls.course && String(Number(x.lab))===String(Number(l)); })[0];
+      return !r || !SUBMITTED_ST[r.status];
+    }).sort(function(a,b){ return Number(a)-Number(b); });
+    if (!miss.length) return;
+    var list = '<ul style="margin:4px 0 0;padding-left:20px">' + miss.map(function(l){ return '<li>' + mailEsc(names[l] || ('Bài ' + l)) + '</li>'; }).join('') + '</ul>';
+    users.filter(function(u){ return u.role==='student' && String(u.groupId)===String(g.id); }).forEach(function(u){
+      items.push({ kind:'classRemindMail', to:mailOf(u),
+        subject:'[TN Vật lý] Nhắc hạn nộp báo cáo – ' + cls.course + ' · ' + cls.name,
+        html: mailHtml('Sắp hết hạn nộp báo cáo', u.name, [
+          'Nhóm <b>' + mailEsc(g.name) + '</b> (lớp ' + mailEsc(cls.name) + ') còn <b>' + miss.length + '</b> bài chưa nộp:' + list,
+          '<b>Hạn nộp:</b> ' + dlTxt + ' (còn khoảng ' + MAIL_REMIND_H + ' giờ). Quá hạn hệ thống sẽ khoá nộp bài.'], url) });
+    });
+  });
+  return items;
+}
+
+/* Trigger gọi mỗi phút. Không có thư đến hạn thì thoát ngay, không đọc sheet. */
+function processMailQueue(){
+  var props = PropertiesService.getScriptProperties(), t0 = Date.now();
+  var next = Number(props.getProperty('MAIL_NEXT'));
+  if (!next || nowDate().getTime() < next) return 0;
+  var run = Number(props.getProperty('MAIL_RUN')) || 0;
+  if (run && t0 - run < 120000) return 0;                 /* lần chạy trước còn đang gửi */
+  props.setProperty('MAIL_RUN', String(t0));
+  var sent = 0;
+  try {
+    var sh = mailQueueSheet(), last = sh.getLastRow();
+    if (last < 2){ props.deleteProperty('MAIL_NEXT'); return 0; }
+    var v = sh.getRange(2, 1, last-1, MAIL_COLS.length).getValues(), C = {};
+    MAIL_COLS.forEach(function(c,i){ C[c]=i; });
+    var now = nowDate(), nextAt = Infinity, reports = null, quota = mailQuota();
+    for (var i=0; i<v.length; i++){
+      var r = v[i]; if (r[C.status]!=='pending') continue;
+      var at = new Date(r[C.sendAt]).getTime();
+      if (at > now.getTime()){ nextAt = Math.min(nextAt, at); continue; }
+      if (sent >= MAIL_PER_RUN || quota <= 0 || Date.now() - t0 > MAIL_RUN_MS){ nextAt = Math.min(nextAt, now.getTime()); continue; }
+      var st = 'sent', err = '';
+      if (r[C.kind]==='classRemind'){
+        var its = null;
+        try { its = mailClassRemindItems(parseJSONSafe(r[C.checkJSON], {}) || {}); } catch(e){ err = String(e && e.message || e).slice(0,300); }
+        if (its && its.length){ mailEnqueue(its); nextAt = Math.min(nextAt, now.getTime()); st = 'expanded'; err = its.length + ' thư'; }
+        else st = err ? 'error' : 'skipped';
+        sh.getRange(i+2, C.status+1, 1, 3).setValues([[st, now.toISOString(), err]]);
+        continue;
+      }
+      if (r[C.kind]==='remind'){
+        var ck = parseJSONSafe(r[C.checkJSON], {}) || {};
+        if (!reports) reports = readSheetSkip('Reports',['dataJSON','contribJSON','rawJSON']);
+        var rep = reports.filter(function(x){ return String(x.groupId)===ck.groupId && x.course===ck.course && Number(x.lab)===ck.lab; })[0];
+        if (!rep || rep.status!=='returned' || isoOrEmpty(rep.returnDeadline)!==isoOrEmpty(ck.deadline)) st = 'skipped';
+      }
+      if (st==='sent'){
+        try { mailSend(r[C.to], r[C.subject], r[C.html]); sent++; quota--; }
+        catch(e){ st = 'error'; err = String(e && e.message || e).slice(0,300); }
+      }
+      sh.getRange(i+2, C.status+1, 1, 3).setValues([[st, now.toISOString(), err]]);
+    }
+    if (nextAt===Infinity) props.deleteProperty('MAIL_NEXT'); else props.setProperty('MAIL_NEXT', String(nextAt));
+    mailCleanup(sh, v, C, now);
+  } finally { props.deleteProperty('MAIL_RUN'); }
+  return sent;
+}
+function mailQuota(){ try { return MailApp.getRemainingDailyQuota(); } catch(e){ return MAIL_PER_RUN; } }
+function mailSend(to, subject, html){
+  var o = { to:to, subject:subject, htmlBody:html, name:MAIL_NAME, noReply:true };
+  try { MailApp.sendEmail(o); }
+  catch(e){ if (/noreply|no-reply|noReply/i.test(String(e))){ delete o.noReply; MailApp.sendEmail(o); } else throw e; }
+}
+/* Xoá thư đã xử lý quá MAIL_KEEP_DAYS ngày (giữ sheet gọn). */
+function mailCleanup(sh, v, C, now){
+  var lim = now.getTime() - MAIL_KEEP_DAYS*86400000;
+  for (var i=v.length-1; i>=0; i--){
+    if (v[i][C.status]!=='pending' && new Date(v[i][C.createdAt]).getTime() < lim) sh.deleteRow(i+2);
+  }
+}
+/* Chạy 1 lần trong trình soạn Apps Script sau khi chuyển tài khoản:
+   cấp quyền gửi mail, cài trigger, gửi 1 thư thử về chính tài khoản chủ. */
+function setupMail(){
+  var props = PropertiesService.getScriptProperties();
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction()==='processMailQueue') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('processMailQueue').timeBased().everyMinutes(1).create();
+  props.setProperty('MAIL_TRIG', '1');
+  mailQueueSheet();
+  var me = Session.getEffectiveUser().getEmail();
+  mailSend(me, '[TN Vật lý] Thư thử hệ thống', mailHtml('Thư thử', me, ['Gửi email thông báo đã hoạt động.'], MAIL_APP_URL));
+  Logger.log('Đã cài trigger và gửi thư thử tới ' + me + '. Hạn mức còn lại hôm nay: ' + mailQuota());
 }
 
 
@@ -1660,6 +2012,35 @@ function doSaveSkills(p){
      người xem (copyRequiresWriterPermission). Không chặn được chụp màn hình.
    ===================================================================== */
 var LC_COLS = ['course','lab','fileId','name','size','updatedAt','by'];
+/* v25 — NHẬT KÝ TRUY CẬP: mỗi lần SV đăng nhập thành công ghi 1 dòng (để thống kê, xuất Excel). */
+var ACC_COLS = ['studentId','classId','course','at'];
+function logAccess(u){
+  try {
+    var c = u.classId ? classById(u.classId) : null;
+    if (!c && u.groupId){ var g = readSheet('Groups').find(function(x){ return String(x.id)===String(u.groupId); }); if (g) c = classById(g.classId); }
+    sheetWith('AccessLog', ACC_COLS).appendRow([u.id, c ? c.id : (u.classId||''), c ? (c.course||'') : '', nowDate()]);
+    bumpSheets(['AccessLog']);
+  } catch(e){}
+}
+/* Thống kê truy cập theo SV trong phạm vi lớp người gọi quản lý; lọc theo khoảng ngày (YYYY-MM-DD). */
+function doAccessStats(p){
+  var caller = callerOf(p);
+  if (!isAdminU(caller)) return { ok:false, error:'forbidden' };   /* v26: chỉ admin */
+  var from = String(p.from||''), to = String(p.to||'');
+  var vis = {}; readSheet('Classes').forEach(function(c){ if (isAdminU(caller) || canManageClass(caller, c)) vis[c.id] = true; });
+  var per = {};
+  readRows('AccessLog', ACC_COLS).forEach(function(r){
+    if (!vis[r.classId]) return;
+    var d = r.at instanceof Date ? r.at : new Date(r.at); if (isNaN(d)) return;
+    var day = tzFmt(d, 'yyyy-MM-dd'); if ((from && day<from) || (to && day>to)) return;
+    var k = String(r.studentId)+'|'+String(r.classId), o = per[k];
+    if (!o) o = per[k] = { studentId:String(r.studentId), classId:String(r.classId), course:String(r.course||''), count:0, days:{}, first:'', last:'' };
+    o.count++; o.days[day] = (o.days[day]||0) + 1;
+    var iso = d.toISOString(); if (!o.first || iso<o.first) o.first = iso; if (!o.last || iso>o.last) o.last = iso;
+  });
+  return { ok:true, from:from, to:to, rows: Object.keys(per).map(function(k){ return per[k]; }) };
+}
+
 /* v23 — SV đã mở đọc nội dung bài học (để ẩn nhắc "Đọc trước" trong Việc cần làm). */
 var LR_COLS = ['studentId','course','lab','at'];
 function lessonReadsFor(caller, visUser){
@@ -1733,7 +2114,9 @@ function doUploadContent(p){
   if (!/\.pdf$/i.test(name)) name += '.pdf';
   var blob = Utilities.newBlob(bytes, 'application/pdf', course+' - Bài '+lab+' - '+name);
   var file = contentFolder().createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  /* v27: tài khoản Workspace có thể bị cấm chia sẻ ra ngoài → chia sẻ trong tên miền (SV đăng nhập email EIU để xem) */
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }
+  catch(e){ file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); }
   var locked = lockDownload(file.getId());
   var sh = sheetWith('LabContent', LC_COLS), at = nowDate().toISOString();
   var row = [course, lab, file.getId(), name, bytes.length, at, caller.id];

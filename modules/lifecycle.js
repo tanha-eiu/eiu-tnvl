@@ -339,6 +339,9 @@ function resubmitReport(lab){
 /* =====================================================================
    GIẢNG VIÊN — trả bài chỉnh sửa
    ===================================================================== */
+/* v27: lựa chọn "nhắc trước hạn" của từng GV, nhớ trên máy cho lần sau */
+function rtRemindKey(){ return 'rtRemind:'+((S.user&&S.user.id)||''); }
+function rtRemindPref(v){ try{ if(v===undefined) return localStorage.getItem(rtRemindKey())==='1'; localStorage.setItem(rtRemindKey(), v?'1':'0'); }catch(e){ return false; } }
 function openReturnReport(gid, course, lab){
   var d=new Date(lcNow().getTime()+7*86400000), p=function(n){return n<10?'0'+n:''+n;};
   var dv=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T23:59';
@@ -346,6 +349,7 @@ function openReturnReport(gid, course, lab){
   var b='<p style="margin:0 0 10px;">'+esc(course)+' · Bài '+lab+' · '+esc(g?g.name:gid)+'</p>'
     +'<div class="field"><label>Nhận xét, yêu cầu chỉnh sửa (sinh viên sẽ thấy)</label><textarea id="rtNote" rows="4" placeholder="Ví dụ: Tính lại sai số tuyệt đối ở bảng 2, bổ sung đơn vị."></textarea></div>'
     +'<div class="field"><label>Hạn nộp lại</label><input id="rtDl" type="datetime-local" value="'+dv+'"></div>'
+    +'<label class="rt-remind"><input type="checkbox" id="rtRemind"'+(rtRemindPref()?' checked':'')+'> Gửi email nhắc nhóm trước hạn 24 giờ nếu chưa nộp lại</label>'
     +'<p class="tiny muted" style="margin:0;">Chỉ mở bài này cho nhóm sửa · quá hạn tự khoá · điểm hiện tại lưu làm điểm lần 1.</p>';
   modalOpen('Yêu cầu chỉnh sửa', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="sendReturnReport(\''+esc(gid)+'\',\''+esc(course)+'\','+lab+')">Trả bài</button>', 520);
 }
@@ -353,8 +357,9 @@ function sendReturnReport(gid, course, lab){
   var note=document.getElementById('rtNote').value.trim(), dl=document.getElementById('rtDl').value;
   if(!note){ alert('Nhập nhận xét để sinh viên biết cần sửa gì.'); return; }
   if(!dl){ alert('Chọn hạn nộp lại.'); return; }
+  var rmEl=document.getElementById('rtRemind'), remind=!!(rmEl&&rmEl.checked); rtRemindPref(remind);
   var tId=showToast('Đang trả bài…','loading');
-  gasPost('returnReport',{groupId:gid, course:course, lab:lab, note:note, deadline:new Date(dl).toISOString()}).then(function(res){
+  gasPost('returnReport',Object.assign({groupId:gid, course:course, lab:lab, note:note, deadline:new Date(dl).toISOString(), remind:remind?1:''},mailCtx(course,lab))).then(function(res){
     if(!res||!res.ok){ updateToast(tId,{'bad-deadline':'Hạn nộp lại phải sau thời điểm hiện tại.','forbidden':'Lớp này không thuộc quyền của bạn.','not-submitted':'Bài chưa nộp.'}[res&&res.error]||'Không trả bài được.','error'); return; }
     updateToast(tId,'Đã trả bài '+lab+' cho nhóm chỉnh sửa.','success');
     closeModal(); refreshAndRender(function(){ goAdmin(S.adminTab||'submissions'); });
@@ -473,7 +478,7 @@ function rawReopen(gid, lab, minutes, at){
   if(at) until=at;
   else if(minutes>0) until=new Date(now.getTime()+minutes*60000);
   else { until=new Date(now); until.setHours(23,59,0,0); }
-  gasPost('rawReopen',{groupId:gid, course:g.course, lab:lab, until:until.toISOString()}).then(function(res){
+  gasPost('rawReopen',Object.assign({groupId:gid, course:g.course, lab:lab, until:until.toISOString()},mailCtx(g.course,lab))).then(function(res){
     if(!res||!res.ok){ alert('Không mở lại được.'); return; }
     closeModal(); showToast('Đã mở lại đến '+fmtDT(until.toISOString())+'.','success');
     refreshAndRender(function(){ goAdmin('raw'); });

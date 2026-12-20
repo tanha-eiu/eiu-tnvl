@@ -728,3 +728,122 @@ function renderGradeBackBox(r){
   ].join('\n');
   document.head.appendChild(st);
 })();
+
+
+/* =====================================================================
+   THỐNG KÊ TRUY CẬP HỆ THỐNG (v25) — số lần SV đăng nhập, theo môn / lớp, xuất Excel
+   Dữ liệu: bảng AccessLog trên máy chủ (mỗi lần SV đăng nhập thành công ghi 1 dòng).
+   ===================================================================== */
+function acsD(s){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||'')); return m? m[3]+'/'+m[2]+'/'+m[1] : String(s||''); }
+function acsState(){ return S.acs || (S.acs={course:'', cls:'', from:'', to:'', data:null, loading:false}); }
+function acsClasses(){
+  var a=acsState();
+  return DB.classes.filter(function(c){ return (!a.course||c.course===a.course) && (!a.cls||c.id===a.cls); })
+    .sort(function(x,y){ return String(x.course).localeCompare(String(y.course)) || String(x.name).localeCompare(String(y.name),'vi',{numeric:true}); });
+}
+function acsStudentsOf(c){
+  return DB.users.filter(function(u){ if(u.role!=='student') return false; var ci=studentClassInfo(u); return ci && ci.id===c.id; })
+    .sort(function(a,b){ var ga=groupOf(a.groupId), gb=groupOf(b.groupId); return String(ga?ga.name:'~').localeCompare(String(gb?gb.name:'~'),'vi',{numeric:true}) || String(a.name).localeCompare(String(b.name),'vi'); });
+}
+function acsRowOf(uid, cid){
+  var d=acsState().data; if(!d) return null;
+  for(var i=0;i<d.rows.length;i++) if(String(d.rows[i].studentId)===String(uid) && String(d.rows[i].classId)===String(cid)) return d.rows[i];
+  return null;
+}
+function acsLoad(){
+  var a=acsState(); a.loading=true; renderAccessTab();
+  gasPost('accessStats',{from:a.from, to:a.to}).then(function(res){
+    a.loading=false;
+    if(!res||!res.ok){ a.data=null; showToast((S.gasVer||0)<26?'Máy chủ chưa cập nhật Code.gs v26.':'Không tải được thống kê — thử lại.','error'); }
+    else a.data=res;
+    if(S.adminTab==='access') renderAccessTab();
+  }).catch(function(){ a.loading=false; showToast('Không kết nối được máy chủ.','error'); if(S.adminTab==='access') renderAccessTab(); });
+}
+/* tổng hợp 1 lớp */
+function acsClassSum(c){
+  var st=acsStudentsOf(c), n=0, total=0, last='', days={};
+  st.forEach(function(u){ var r=acsRowOf(u.id,c.id); if(r&&r.count){ n++; total+=r.count; if(r.last>last) last=r.last; Object.keys(r.days).forEach(function(d){ days[d]=1; }); } });
+  return { st:st, n:n, total:total, last:last, avg: st.length? total/st.length : 0, rate: st.length? n/st.length : 0, activeDays:Object.keys(days).length };
+}
+function renderAccessTab(){
+  var a=acsState();
+  if(!a.data && !a.loading){ acsLoad(); return; }
+  var courses=DB.courses.map(function(x){ return x.code; }).filter(function(code){ return DB.classes.some(function(c){ return c.course===code; }); });
+  var clsOpts=DB.classes.filter(function(c){ return !a.course||c.course===a.course; }).sort(function(x,y){ return String(x.name).localeCompare(String(y.name),'vi',{numeric:true}); });
+  var h='<div class="gs-filter">'
+    +'<select class="gs-sel" onchange="var a=acsState();a.course=this.value;a.cls=\'\';renderAccessTab()"><option value="">Tất cả môn</option>'
+    +courses.map(function(code){ return '<option value="'+esc(code)+'"'+(a.course===code?' selected':'')+'>'+esc(code)+'</option>'; }).join('')+'</select>'
+    +'<select class="gs-sel" onchange="acsState().cls=this.value;renderAccessTab()"><option value="">Tất cả lớp</option>'
+    +clsOpts.map(function(c){ return '<option value="'+esc(c.id)+'"'+(a.cls===c.id?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('')+'</select>'
+    +'<label class="acs-d">Từ <input type="date" class="gs-sel" value="'+esc(a.from)+'" onchange="acsState().from=this.value;acsLoad()"></label>'
+    +'<label class="acs-d">đến <input type="date" class="gs-sel" value="'+esc(a.to)+'" onchange="acsState().to=this.value;acsLoad()"></label>'
+    +'<div class="spacer"></div><button class="btn-ghost" onclick="acsLoad()">Làm mới</button>'
+    +'<button class="btn-primary" onclick="acsExport()"'+(a.data?'':' disabled')+'>Xuất Excel</button></div>';
+  if(a.loading && !a.data){ document.getElementById('adminBody').innerHTML=h+'<div class="panel"><div class="panel-body muted">Đang tải thống kê…</div></div>'; return; }
+  var cls=acsClasses(), T={st:0,n:0,total:0};
+  var rows=cls.map(function(c){ var s=acsClassSum(c); T.st+=s.st.length; T.n+=s.n; T.total+=s.total; return [c,s]; });
+  h+='<div class="kpi-row acs-kpi">'
+    +'<div class="kpi"><span>Sinh viên</span><b>'+T.st+'</b></div>'
+    +'<div class="kpi"><span>Đã truy cập</span><b>'+T.n+'</b><em>'+(T.st?Math.round(T.n/T.st*100):0)+'%</em></div>'
+    +'<div class="kpi"><span>Tổng lượt truy cập</span><b>'+T.total+'</b></div>'
+    +'<div class="kpi"><span>TB lượt / SV</span><b>'+(T.st?(T.total/T.st).toFixed(1).replace('.',','):'0')+'</b></div></div>';
+  h+='<div class="panel"><div class="panel-head"><h3>Truy cập theo lớp</h3><span class="note">'+(a.from||a.to?('Từ '+(a.from?acsD(a.from):'đầu')+' đến '+(a.to?acsD(a.to):'nay')):'Toàn bộ thời gian')+'</span></div>'
+    +'<div class="panel-body flush"><table class="list"><thead><tr><th>Môn</th><th>Lớp</th><th style="text-align:right;">Số SV</th><th style="text-align:right;">Đã truy cập</th><th style="text-align:right;">Tổng lượt</th><th style="text-align:right;">TB lượt/SV</th><th>Lần gần nhất</th></tr></thead><tbody>';
+  if(!rows.length) h+='<tr><td colspan="7" class="muted tiny" style="text-align:center;padding:16px;">Không có lớp nào.</td></tr>';
+  rows.forEach(function(x){ var c=x[0], s=x[1];
+    h+='<tr><td class="tiny">'+esc(c.course)+'</td><td>'+esc(c.name)+'</td><td style="text-align:right;">'+s.st.length+'</td>'
+      +'<td style="text-align:right;">'+s.n+' <span class="muted tiny">('+Math.round(s.rate*100)+'%)</span></td><td style="text-align:right;"><b>'+s.total+'</b></td>'
+      +'<td style="text-align:right;">'+s.avg.toFixed(1).replace('.',',')+'</td><td class="tiny">'+(s.last?fmtDT(s.last):'—')+'</td></tr>'; });
+  h+='</tbody></table></div></div>';
+  document.getElementById('adminBody').innerHTML=h;
+}
+/* tuần (thứ 2 đầu tuần) của ngày yyyy-mm-dd */
+function acsWeekOf(day){ var d=new Date(day+'T00:00:00'), k=(d.getDay()+6)%7; d.setDate(d.getDate()-k); var p=function(n){return n<10?'0'+n:''+n;}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function acsExport(){
+  var a=acsState(); if(!a.data) return;
+  if(typeof XLSX==='undefined'){ alert('Chưa tải được thư viện xuất Excel. Kiểm tra kết nối mạng rồi thử lại.'); return; }
+  var cls=acsClasses(), now=new Date();
+  var range=(a.from||a.to)?('Từ '+(a.from?acsD(a.from):'đầu học kỳ')+' đến '+(a.to?acsD(a.to):'nay')):'Toàn bộ thời gian ghi nhận';
+  var head=function(t){ return [['TRƯỜNG ĐẠI HỌC QUỐC TẾ MIỀN ĐÔNG — BỘ MÔN VẬT LÝ'],[t],['Thời gian thống kê: '+range],['Thời gian xuất: '+fmtDT(now)+' · Người xuất: '+(S.user.name||S.user.id)],[]]; };
+  var fd=function(v){ return v?fmtDT(v):''; };
+  // 1. Tổng hợp
+  var A1=head('THỐNG KÊ TRUY CẬP HỆ THỐNG — TỔNG HỢP THEO LỚP');
+  A1.push(['STT','Môn','Lớp','Giảng viên phụ trách','Số SV','SV đã truy cập','Tỷ lệ (%)','Tổng lượt truy cập','TB lượt/SV','Số ngày có truy cập','Lần truy cập gần nhất']);
+  var tot={st:0,n:0,total:0};
+  cls.forEach(function(c,i){ var s=acsClassSum(c), gv=c.teacherId?userById(c.teacherId):null; tot.st+=s.st.length; tot.n+=s.n; tot.total+=s.total;
+    A1.push([i+1,c.course,c.name,gv?gv.name:'',s.st.length,s.n,Math.round(s.rate*1000)/10,s.total,Math.round(s.avg*10)/10,s.activeDays,fd(s.last)]); });
+  A1.push(['','TỔNG','','',tot.st,tot.n,tot.st?Math.round(tot.n/tot.st*1000)/10:0,tot.total,tot.st?Math.round(tot.total/tot.st*10)/10:0,'','']);
+  // theo môn
+  A1.push([],['TỔNG HỢP THEO MÔN'],['Môn','Số lớp','Số SV','SV đã truy cập','Tỷ lệ (%)','Tổng lượt truy cập','TB lượt/SV']);
+  var byC={}; cls.forEach(function(c){ var s=acsClassSum(c), o=byC[c.course]||(byC[c.course]={l:0,st:0,n:0,t:0}); o.l++; o.st+=s.st.length; o.n+=s.n; o.t+=s.total; });
+  Object.keys(byC).sort().forEach(function(k){ var o=byC[k]; A1.push([k,o.l,o.st,o.n,o.st?Math.round(o.n/o.st*1000)/10:0,o.t,o.st?Math.round(o.t/o.st*10)/10:0]); });
+  // 2. Theo sinh viên
+  var A2=head('THỐNG KÊ TRUY CẬP HỆ THỐNG — CHI TIẾT THEO SINH VIÊN');
+  A2.push(['STT','Môn','Lớp','Nhóm','MSSV','Họ tên','Số lượt truy cập','Số ngày truy cập','Lần đầu','Lần gần nhất']);
+  var k=0;
+  cls.forEach(function(c){ acsStudentsOf(c).forEach(function(u){ var r=acsRowOf(u.id,c.id), g=groupOf(u.groupId);
+    A2.push([++k,c.course,c.name,g?g.name:'',u.mssv||u.id,u.name,r?r.count:0,r?Object.keys(r.days).length:0,r?fd(r.first):'',r?fd(r.last):'']); }); });
+  // 3. Theo tuần
+  var weeks={}; (a.data.rows||[]).forEach(function(r){ Object.keys(r.days).forEach(function(d){ weeks[acsWeekOf(d)]=1; }); });
+  var wk=Object.keys(weeks).sort();
+  var A3=head('THỐNG KÊ TRUY CẬP HỆ THỐNG — SỐ LƯỢT THEO TUẦN');
+  A3.push(['Môn','Lớp'].concat(wk.map(function(w){ return 'Tuần '+acsD(w); })).concat(['Tổng']));
+  cls.forEach(function(c){ var cnt={}, sum=0;
+    (a.data.rows||[]).forEach(function(r){ if(String(r.classId)!==String(c.id)) return; Object.keys(r.days).forEach(function(d){ var w=acsWeekOf(d); cnt[w]=(cnt[w]||0)+r.days[d]; sum+=r.days[d]; }); });
+    A3.push([c.course,c.name].concat(wk.map(function(w){ return cnt[w]||0; })).concat([sum])); });
+  var wb=XLSX.utils.book_new();
+  [[A1,'Tổng hợp',[6,10,22,24,8,14,10,18,11,18,20]],[A2,'Theo sinh viên',[6,10,22,10,12,26,16,16,18,18]],[A3,'Theo tuần',[10,22]]].forEach(function(x){
+    var ws=XLSX.utils.aoa_to_sheet(x[0]); ws['!cols']=x[2].map(function(w){ return {wch:w}; }); XLSX.utils.book_append_sheet(wb, ws, x[1]); });
+  var p=function(n){return n<10?'0'+n:''+n;};
+  var name='ThongKe_TruyCap_'+(a.cls?(classOf(a.cls)||{}).name:(a.course||'TatCa'))+'_'+now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())+'.xlsx';
+  name=name.replace(/[\\\/:*?"<>|() ]+/g,'_');
+  XLSX.writeFile(wb, name); showToast('Đã xuất '+name,'success');
+}
+
+(function(){ var st=document.createElement('style'); st.textContent=[
+  '.acs-d{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft);}',
+  '.acs-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 14px;}',
+  '.acs-kpi .kpi{background:var(--surface);border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;}',
+  '.acs-kpi .kpi span{font-size:12px;color:var(--ink-soft);} .acs-kpi .kpi b{font-size:24px;color:var(--ink);} .acs-kpi .kpi em{font-style:normal;font-size:12px;color:var(--accent);}',
+  '@media (max-width:700px){ .acs-kpi{grid-template-columns:repeat(2,1fr);} }'
+].join('\n'); document.head.appendChild(st); })();
