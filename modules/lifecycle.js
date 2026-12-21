@@ -278,8 +278,7 @@ function rawMatricesHtml(ms, cellFn){
 }
 function rsLabName(c){
   var m=c.g&&getLabModule(c.g.course,c.lab), t=m&&m.title?m.title:'';
-  var mm=t.match(/\((Bài [^)]+)\)/); if(mm) return mm[1]+' · '+t.replace(mm[0],'').replace(/\s+—\s+/,' — ').replace(/\s{2,}/g,' ').trim();
-  return 'Bài '+c.lab+(t?' · '+t:'');
+  return labTag(c.g&&c.g.course,c.lab)+(t?' · '+t:'');
 }
 function openRawSheet(){
   var c=S.lcCtx; if(!c || !c.editable || !S.rawKeysCur) return;
@@ -346,7 +345,7 @@ function openReturnReport(gid, course, lab){
   var d=new Date(lcNow().getTime()+7*86400000), p=function(n){return n<10?'0'+n:''+n;};
   var dv=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T23:59';
   var g=groupOf(gid);
-  var b='<p style="margin:0 0 10px;">'+esc(course)+' · Bài '+lab+' · '+esc(g?g.name:gid)+'</p>'
+  var b='<p style="margin:0 0 10px;">'+esc(course)+' · '+labTag(course,lab)+' · '+esc(g?g.name:gid)+'</p>'
     +'<div class="field"><label>Nhận xét, yêu cầu chỉnh sửa (sinh viên sẽ thấy)</label><textarea id="rtNote" rows="4" placeholder="Ví dụ: Tính lại sai số tuyệt đối ở bảng 2, bổ sung đơn vị."></textarea></div>'
     +'<div class="field"><label>Hạn nộp lại</label><input id="rtDl" type="datetime-local" value="'+dv+'"></div>'
     +'<label class="rt-remind"><input type="checkbox" id="rtRemind"'+(rtRemindPref()?' checked':'')+'> Gửi email nhắc nhóm trước hạn 24 giờ nếu chưa nộp lại</label>'
@@ -489,7 +488,7 @@ function rawReopen(gid, lab, minutes, at){
 function rawView(gid, lab){
   var g=groupOf(gid), mod=getLabModule(g.course,lab), keys=rawKeysFor(g.course,lab);
   if(!mod){ alert('Bài chưa có mẫu báo cáo.'); return; }
-  modalOpen('Số liệu thô · '+esc(g.name)+' · Bài '+lab, '<div class="muted">Đang tải…</div>', null, 980);
+  modalOpen('Số liệu thô · '+esc(g.name)+' · '+labTag(g.course,lab), '<div class="muted">Đang tải…</div>', null, 980);
   ensureReportData(gid,g.course,Number(lab)).then(function(data){
     var f=(data&&data.fields)||{};
     var body=document.querySelector('#modalHost .modal-body');

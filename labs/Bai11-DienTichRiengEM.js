@@ -116,7 +116,7 @@ function buildLab11Doc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+='<div class="sec"><h2 class="sec-title">II. Thông số dụng cụ</h2>';
   h+='<div class="instr">Volt kế DC: δ% = <input data-f="acc-V-d" value="1" style="width:44px;">% , n = <input data-f="acc-V-n" value="5" style="width:40px;"> , α = <input data-f="acc-V-a" value="1" style="width:44px;"> &nbsp;·&nbsp; ';

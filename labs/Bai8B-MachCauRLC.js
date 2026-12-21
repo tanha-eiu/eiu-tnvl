@@ -134,7 +134,7 @@ function buildLab8BDoc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Nhiệm vụ đo: xác định điện dung tụ điện bằng mạch cầu dây trượt (âm thoa/tai nghe cân bằng ở vị trí x). Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+=buildCPart(mode, '');
 

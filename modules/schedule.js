@@ -98,7 +98,7 @@ function labForSession(sessions, rot, groupId, no){
 function labTitle(course,no){
   var l=labsForCourse(course).find(function(x){return String(x.no)===String(no);});
   var mod=(typeof getLabModule==='function')?getLabModule(course,no):null;
-  return 'Bài '+no+(mod?' – '+mod.title:(l?' – '+l.title:''));
+  return labTag(course,no)+(mod?' – '+mod.title:(l?' – '+labTitleClean(l.title):''));
 }
 function sessionsOfClass(cid){
   return DB.sessions.filter(function(s){return String(s.classId)===String(cid);})
@@ -385,7 +385,7 @@ function renderSchedule(){
     if(s.kind==='tn'){
       var rot=st.rotation[String(s.no)]||{};
       sortedGroups(c.id).forEach(function(g){ var v=rot[g.id];
-        sub+='<span class="sc-chip" style="--c:'+(v!=null&&v!==''?schLabColor(c.course,v):'#bbb')+'">'+esc(g.name)+' · '+(v!=null&&v!==''?'B'+esc(v):'—')+'</span>'; });
+        sub+='<span class="sc-chip" style="--c:'+(v!=null&&v!==''?schLabColor(c.course,v):'#bbb')+'">'+esc(g.name)+' · '+(v!=null&&v!==''?'B'+esc(labCode(c.course,v)):'—')+'</span>'; });
     }
     if(s.note) sub+='<span class="sc-note">'+esc(s.note)+'</span>';
     iss.forEach(function(x){ sub+='<span class="sc-iss '+x.lv+'">'+esc(x.m)+'</span>'; });
@@ -425,14 +425,14 @@ function schRotationPanel(c){
       if(has) seen[String(v)]=1; prev=has?v:null;
       h+='<td><select class="sc-lab'+(dup?' dup':'')+'" style="--c:'+(has?schLabColor(c.course,v):'#bbb')+'"'+(dup?' title="Nhóm đã làm bài này ở lượt trước"':'')
         +' onchange="schRot('+s.no+',\''+esc(g.id)+'\',this.value)"><option value="">—</option>';
-      labs.forEach(function(l){ h+='<option value="'+esc(l.no)+'"'+(String(l.no)===String(v)?' selected':'')+'>Bài '+esc(l.no)+'</option>'; });
+      labs.forEach(function(l){ h+='<option value="'+esc(l.no)+'"'+(String(l.no)===String(v)?' selected':'')+'>'+esc(labTag(c.course,l.no))+'</option>'; });
       h+='</select></td>';
     });
     h+='</tr>';
   });
   h+='</tbody></table></div><div class="sc-legend">';
   labs.forEach(function(l){ var m=(typeof getLabModule==='function')?getLabModule(c.course,l.no):null;
-    h+='<span class="sc-lp"><span class="sc-chip" style="--c:'+schLabColor(c.course,l.no)+'">B'+esc(l.no)+'</span>'+esc(m?m.title:l.title)+'</span>'; });
+    h+='<span class="sc-lp"><span class="sc-chip" style="--c:'+schLabColor(c.course,l.no)+'">B'+esc(labCode(c.course,l.no))+'</span>'+esc(m?m.title:labTitleClean(l.title))+'</span>'; });
   return h+'</div></div>';
 }
 
@@ -642,7 +642,7 @@ function studentRouteCard(g){
   var h='<div class="panel">';
   if(next){
     var d=sdParse(next.date), lab=labForSession(ss,rot,g.id,next.no);
-    var what=kindLabel(next.kind)+(lab!==null?' Bài '+lab:'');
+    var what=kindLabel(next.kind)+(lab!==null?' '+labTag(g.course,lab):'');
     h+='<div class="rt-next"><div class="rt-day"><div class="s">'+thuName(sdThu(next.date))+'</div><div class="d">'+d.getDate()+'</div><div class="s">Tháng '+(d.getMonth()+1)+'</div></div>';
     h+='<div class="rt-what"><div class="k">'+(next.date===today?'Hôm nay':'Buổi tới')+(next.start?' · '+esc(next.start)+(next.end?'–'+esc(next.end):''):'')+'</div>';
     h+='<div class="t">'+esc(what)+'</div>'+(lab!==null?'<div class="u">'+esc(shortTitle(lab))+'</div>':'')
@@ -695,7 +695,7 @@ function studentRouteCard(g){
     else if(r.status==='empty'||!mc.listed.length) foot='<span class="muted">'+(r.status==='empty'?'':'chưa ghi tên')+'</span>';
     else foot='<span style="color:'+(mc.missing.length?'#c62828':'var(--ink-soft)')+';">'+mc.credited.length+'/'+ms.length+' tên</span>';
     return '<div class="'+cls+'"'+(can?' onclick="goReport('+JSON.stringify(n)+')"':' style="cursor:default;"')+'>'
-      +'<div class="n">Bài '+esc(no)+'</div><div class="tt">'+esc(shortTitle(no))+'</div><div class="dt">'+dates+'</div>'
+      +'<div class="n">'+esc(labTag(g.course,no))+'</div><div class="tt">'+esc(shortTitle(no))+'</div><div class="dt">'+dates+'</div>'
       +'<div class="ft"><span class="status '+ph+'">'+statusLabel(ph)+'</span>'+foot+'</div></div>';
   }
 }

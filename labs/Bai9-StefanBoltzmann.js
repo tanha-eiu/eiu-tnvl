@@ -112,7 +112,7 @@ function buildLab9Doc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+='<div class="sec"><h2 class="sec-title">II. Bảng số liệu</h2>';
   h+='<div class="instr">t<sub>R</sub> — nhiệt độ phòng (°C): <input data-f="const-tR" value="25"> &nbsp;(Δt<sub>R</sub> = <input data-f="acc-dtR" value="0.5" style="width:56px;">) &nbsp;·&nbsp; ';

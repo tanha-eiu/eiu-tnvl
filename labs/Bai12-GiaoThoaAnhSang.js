@@ -106,7 +106,7 @@ function buildLab12Doc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+='<div class="sec"><h2 class="sec-title">II. Bảng số liệu</h2>';
   h+='<p class="hint">A. Dùng 1 thấu kính phụ f=300mm đo khoảng cách B (giữa 2 ảnh điểm sáng qua thấu kính) và b (từ thấu kính đến màn); ví dụ minh họa: d=B·f/(b−f).</p>';

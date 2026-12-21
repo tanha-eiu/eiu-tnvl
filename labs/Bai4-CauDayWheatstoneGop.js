@@ -48,7 +48,7 @@ function buildLab4Doc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Nhiệm vụ đo: (1) xác định điện trở tương đương khi ghép song song, nối tiếp và hỗn hợp các điện trở mẫu; (2) xác định điện trở suất của dây dẫn kim loại (Cu-Ni, Cu-Zn) — cả 2 bằng cầu dây Wheatstone. Chọn đúng tab bên dưới cho từng phần. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+='<div class="sec"><h2 class="sec-title">II–VI. Đo và tính toán</h2>';
   h+='<div class="mat-tabs">';

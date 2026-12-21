@@ -1,7 +1,7 @@
 /* Số phiên bản của file này. Giao diện đọc số này để biết Apps Script đã được
    dán lại và deploy chưa — nếu còn bản cũ thì báo thẳng trên màn hình thay vì
    âm thầm thiếu dữ liệu. TĂNG SỐ NÀY mỗi lần sửa Code.gs. */
-var GAS_VER = 27;
+var GAS_VER = 28;
 
 /* ===================== KHỞI TẠO (chạy 1 lần) ===================== */
 function initializeSheets(){
@@ -110,8 +110,20 @@ function teacherScopeOK(action, p, caller){
   return true;
 }
 
+/* v27: sheet có locale Việt Nam hiểu "11.05" thành 1105 (dấu chấm = hàng nghìn).
+   Đặt locale en_US một lần để mọi số thập phân ghi vào sheet đúng giá trị. */
+function ensureLocale(){
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('LOCALE_OK')==='en_US') return;
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss.getSpreadsheetLocale && ss.getSpreadsheetLocale()!=='en_US') ss.setSpreadsheetLocale('en_US');
+    props.setProperty('LOCALE_OK','en_US');
+  } catch(e){}
+}
 function handle(action, p){
   p = p || {};
+  ensureLocale();
   if (!PUBLIC_ACTIONS[action]){
     var sub = verifyToken(p.token);
     if (!sub) return { ok:false, error:'auth' };
@@ -1517,6 +1529,8 @@ function doSaveAttendConfig(p){
   var v = last>=2 ? sh.getRange(2,1,last-1,2).getValues() : [];
   keys.forEach(function(k){
     var val = p[k];
+    /* ghi số dạng Number (không qua chuỗi) để locale của sheet không làm sai dấu thập phân */
+    if (typeof val==='string' && val.trim()!=='' && /^-?\d+(\.\d+)?$/.test(val.trim())) val = Number(val.trim());
     var idx = -1; for (var i=0;i<v.length;i++) if (v[i][0]===k){ idx=i; break; }
     if (idx>=0){ sh.getRange(idx+2,2).setValue(val); v[idx][1]=val; }
     else { sh.appendRow([k, val]); v.push([k,val]); }
@@ -1687,7 +1701,9 @@ function mailEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){
 function mailTime(iso){ var d = new Date(iso); return isNaN(d.getTime()) ? '' : tzFmt(d, 'HH:mm, dd/MM/yyyy'); }
 var MAIL_APP_URL = 'https://tanha-eiu.github.io/eiu-tnvl/';
 function mailAppUrl(){ return MAIL_APP_URL; }
-function mailLabName(p){ return String(p.labName || ('Bài ' + p.lab)); }
+var LAB_CODE = { PHYS102:{6:'6A',7:'6B',8:'7',9:'8A',10:'8B'}, PHYS103:{9:'9',10:'10A',11:'10B',12:'11',13:'12'} };
+function labCode(course, no){ var m = LAB_CODE[course]; return (m && m[Number(no)]!=null) ? m[Number(no)] : String(no); }
+function mailLabName(p){ return String(p.labName || ('Bài ' + labCode(p.course, p.lab))); }
 function mailHtml(title, name, paras, url){
   var b = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1f2937;font-size:14px;line-height:1.55">'
     + '<div style="background:#0b3d91;color:#fff;padding:14px 20px;border-radius:8px 8px 0 0;font-size:15px;font-weight:bold">' + MAIL_NAME + '</div>'
@@ -1819,7 +1835,7 @@ function mailClassRemindItems(ck){
       return !r || !SUBMITTED_ST[r.status];
     }).sort(function(a,b){ return Number(a)-Number(b); });
     if (!miss.length) return;
-    var list = '<ul style="margin:4px 0 0;padding-left:20px">' + miss.map(function(l){ return '<li>' + mailEsc(names[l] || ('Bài ' + l)) + '</li>'; }).join('') + '</ul>';
+    var list = '<ul style="margin:4px 0 0;padding-left:20px">' + miss.map(function(l){ return '<li>' + mailEsc(names[l] || ('Bài ' + labCode(cls.course, l))) + '</li>'; }).join('') + '</ul>';
     users.filter(function(u){ return u.role==='student' && String(u.groupId)===String(g.id); }).forEach(function(u){
       items.push({ kind:'classRemindMail', to:mailOf(u),
         subject:'[TN Vật lý] Nhắc hạn nộp báo cáo – ' + cls.course + ' · ' + cls.name,

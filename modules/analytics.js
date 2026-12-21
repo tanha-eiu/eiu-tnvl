@@ -160,7 +160,7 @@ function anCloStrip(id, rows){
 function anCloLabMatrix(rows, course){
   var labs=labsForCourse(course), clos=cloList();
   var h='<div class="tscroll"><table class="an-mx"><thead><tr><th></th>';
-  labs.forEach(function(l){ h+='<th title="'+esc(gsLabName(course,l.no))+'">Bài '+l.no+'</th>'; });
+  labs.forEach(function(l){ h+='<th title="'+esc(gsLabName(course,l.no))+'">'+labTag(course,l.no)+'</th>'; });
   h+='<th>Cả đợt</th></tr></thead><tbody>';
   clos.forEach(function(k){
     h+='<tr><th>'+k+'</th>';
@@ -366,7 +366,7 @@ function anStudentSheet(u){
 
   h+='<section class="an-sec"><h3><em>1</em>Điểm thí nghiệm</h3><div class="tscroll"><table class="list an-sh-t"><thead><tr><th>Bài thí nghiệm</th><th class="c">Báo cáo nhóm</th><th class="c">Chuyên cần</th><th class="c">Điểm trừ</th><th class="c">Điểm bài</th></tr></thead><tbody>';
   res.labs.forEach(function(L){
-    h+='<tr><td><span class="gs-labno">'+L.lab+'</span>'+esc(gsLabName(g.course,L.lab))
+    h+='<tr><td><span class="gs-labno">'+labCode(g.course,L.lab)+'</span>'+esc(gsLabName(g.course,L.lab))
       +(L.deds.length?'<div class="an-dreasons">'+L.deds.map(function(d){return '<span>'+esc(d.reason)+' · '+d.clo+'</span>';}).join('')+'</div>':'')+'</td>';
     h+='<td class="c">'+gsNum(L.group)+'</td><td class="c">'+gsNum(L.cc)+'</td><td class="c">'+(L.deds.length?'<span class="gs-neg">−'+gsNum(DED_PTS/2*L.deds.length)+'</span>':'0')+'</td>';
     h+='<td class="c">'+(L.graded?'<b class="gs-score '+gsBandCls(L.score)+'">'+gsNum(L.score)+'</b>':'<span class="muted">chưa chấm</span>')+'</td></tr>';

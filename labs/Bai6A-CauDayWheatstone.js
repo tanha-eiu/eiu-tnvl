@@ -158,7 +158,7 @@ function buildLab6ADoc(mode){
 
   h+='<div class="sec"><h2 class="sec-title">I. Nhiệm vụ và phương pháp đo</h2>';
   h+='<div class="rich task" data-f="sec1" contenteditable="true"></div>';
-  h+='<p class="hint">Nhiệm vụ đo: xác định điện trở tương đương khi ghép song song, nối tiếp và hỗn hợp các điện trở R<sub>X1</sub>, R<sub>X13</sub>, R<sub>X16</sub> bằng cầu dây Wheatstone. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
+  h+='<p class="hint">Trình bày nhiệm vụ đo và phương pháp đo. Chèn công thức bằng nút ở góc dưới phải màn hình.</p></div>';
 
   h+=buildLab6ASections(mode, '');
 
