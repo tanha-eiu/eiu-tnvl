@@ -860,7 +860,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.21-5';
+var APP_VER = '2026.12.21-6';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -3191,15 +3191,21 @@ function progLiveBadge(){
   else el.innerHTML='<span class="rt-dot"></span>Đang cập nhật trực tiếp';
 }
 /* Gộp trạng thái mới nhất từ Firebase vào dữ liệu đã tải (không cần bấm Tải lại). */
+/* Trạng thái trực tiếp từ máy SV (Firebase meta) chỉ dùng cho giai đoạn SV đang làm.
+   v30.1: các trạng thái do GV / máy chủ quyết định (đã nộp, đã chấm, trả sửa, đã nộp lại)
+   không bao giờ bị meta cũ đè lên — trước đây chấm xong mở tab Tiến độ là bài quay về "chờ chấm",
+   và SV nộp lại vẫn hiện "yêu cầu chỉnh sửa". */
+var PROG_SV_STATES={'':1, empty:1, draft:1, done:1};
 function progApplyMeta(gid,course,lab){
-  var n=PROG_SNAP[gid+'-'+course+'-'+lab], m=n&&n.meta; if(!m) return;
+  var n=PROG_SNAP[gid+'-'+course+'-'+lab], m=n&&n.meta; if(!m || !m.at) return;
   var r=ensureReport(gid,course,lab);
-  if(m.at && (!r.lastEditAt || new Date(m.at)>=new Date(r.lastEditAt))){
-    if(m.status) r.status=m.status;
-    r.lastEditAt=m.at; if(m.byId) r.lastEditBy=m.byId;
-    if(m.rawCount!=null) r.rawCount=m.rawCount;
-    if(m.status==='done') r.doneAt=m.at;
-  }
+  var srvAt=[r.lastEditAt, r.submittedAt, r.resubmittedAt, r.gradedAt, r.returnedAt].filter(Boolean)
+    .reduce(function(a,b){ return (!a || new Date(b)>new Date(a)) ? b : a; }, '');
+  if(srvAt && new Date(m.at) < new Date(srvAt)) return;
+  if(m.status && PROG_SV_STATES[r.status||''] && (PROG_SV_STATES[m.status] || m.status==='submitted')) r.status=m.status;
+  if(PROG_SV_STATES[r.status||'']){ r.lastEditAt=m.at; if(m.byId) r.lastEditBy=m.byId; }
+  if(m.rawCount!=null) r.rawCount=m.rawCount;
+  if(m.status==='done' && r.status==='done') r.doneAt=m.at;
 }
 /* Máy SV phát trạng thái lên Firebase sau khi lưu / đổi trạng thái. */
 function rtMeta(gid,course,lab,obj){
