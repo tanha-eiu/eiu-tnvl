@@ -2986,7 +2986,8 @@ function goAdmin(tab){
   if(S.adminTab==='access' && !isAdmin()) S.adminTab='accounts';   /* mục chỉ dành cho admin */
   if(S.asGroup){ S.asGroup=null; S.lab=null; if(typeof closeReportChannel==='function') closeReportChannel(); if(typeof stopAutosave==='function') stopAutosave(); }
   if(S.adminTab!=='progress') closeProgressChannel();  /* rời tab Tiến độ thì ngắt kênh realtime */
-  var pending=DB.reports.filter(function(r){return isPending(r.status);}).length;
+  /* v30.2: đếm giống danh sách "Cần chấm" (bài đã nộp/nộp lại + bài chấm kiểu cũ chưa đủ 3 tiêu chí) */
+  var pending=DB.reports.filter(function(r){ return isInGrading(r.status) && r.status!=='returned' && !reportFullyGraded(r) && !!groupOf(r.groupId); }).length;
   var nGroups=DB.groups.length;
   var h='<div class="hero hero-staff">'+heroArt()
     +'<h1>Xin chào, '+S.user.name+'</h1>'
