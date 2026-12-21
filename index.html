@@ -19,6 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
   const firebaseConfig = {
     apiKey: "AIzaSyAtbQwE6kiuxHMwxPRtx2Y233d0hhmvfrI",
@@ -145,6 +146,11 @@ input,textarea,select{font-family:var(--ui);color:var(--ink);}
 .rt-remind input{width:16px;height:16px;margin:0;}
 .field input,.field select,.field textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:13.5px;background:var(--paper);transition:border-color .15s ease,box-shadow .15s ease;}
 .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.ob-pill{position:fixed;left:16px;bottom:16px;z-index:9000;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--surface,#fff);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.08);font-size:12.5px;color:var(--ink-soft);}
+.ob-pill.hidden{display:none;} .ob-pill.bad{border-color:#f0c36d;color:#8a5a00;background:#fff8e6;}
+.ob-pill button{border:0;background:transparent;color:var(--accent);font-weight:600;font-size:12.5px;padding:0 0 0 4px;cursor:pointer;}
+.ob-spin{width:11px;height:11px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:btnspin .7s linear infinite;}
+.ob-dot{width:8px;height:8px;border-radius:50%;background:#e0a106;}
 .btn-busy{pointer-events:none;opacity:.75;}
 .btn-busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:7px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:btnspin .7s linear infinite;}
 @keyframes btnspin{to{transform:rotate(360deg);}}
@@ -854,7 +860,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.21-2';
+var APP_VER = '2026.12.21-5';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -1196,7 +1202,7 @@ function checkMembers(report){
 }
 
 /* =================== KẾT NỐI BACKEND (Google Apps Script) =================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbzq1uKZhSbEOKMBH9pwHycuvTbEz_DTed-VtBm21UK7rXZMh7Ac0qif6jFtg30nKDVNHQ/exec';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbyFNP1fJVRtax1EJNMhGIBtsBYy3BBe25pv3NeB2g81W-lEgP36BOz-BqX41mAnB9bJtA/exec';
 
 function gasGet(action, params){
   params = Object.assign({}, params||{});
@@ -1293,6 +1299,147 @@ function gasPostRaw(action, payload){
   });
 }
 
+/* =================== v29: HÀNG ĐỢI ĐỒNG BỘ (cập nhật giao diện trước) ===================
+   Thao tác hay dùng của GV (điểm danh, chấm điểm, điểm trừ, đánh giá kỹ năng, ghi chuyên cần)
+   và "đã đọc bài" của SV: áp dụng ngay vào dữ liệu trên máy + vẽ lại màn hình (0 giây chờ),
+   rồi xếp lệnh vào hàng đợi gửi máy chủ ở nền, lần lượt từng lệnh.
+   - Hàng đợi lưu vào localStorage theo tài khoản: mất mạng / đóng tab vẫn còn, mở lại tự gửi tiếp.
+   - Mất mạng: tự thử lại (2s, 5s, 10s, 20s, 30s…). Máy chủ từ chối: bỏ lệnh, tải lại dữ liệu thật, báo lỗi.
+   - Mỗi lần tải lại dữ liệu, các lệnh chưa gửi xong được áp lại để màn hình không "nhảy" về giá trị cũ.
+   OB_APPLY[action](p): sửa DB tại chỗ giống cách máy chủ sẽ ghi. OB_DONE[action](p,res,item): đối chiếu
+   kết quả máy chủ (vd thay mã tạm của điểm trừ bằng mã thật). OB_KEY[action](p): lệnh cùng khoá đang chờ
+   thì gộp (chỉ giữ lệnh mới nhất). */
+var OB=[], OB_BUSY=false, OB_TIMER=null, OB_FAIL=0, OB_SEQ=0;
+var OB_APPLY={}, OB_DONE={}, OB_KEY={};
+function obStoreKey(){ return S.user ? 'tnvl-outbox:'+S.user.id : ''; }
+function obSave(){ var k=obStoreKey(); if(!k) return; try{ if(OB.length) localStorage.setItem(k, JSON.stringify(OB)); else localStorage.removeItem(k); }catch(e){} }
+function obLoad(){ var k=obStoreKey(); OB=[]; if(!k) return; try{ OB=JSON.parse(localStorage.getItem(k)||'[]')||[]; }catch(e){ OB=[]; } OB.forEach(function(it){ it.sending=false; }); }
+function obCount(){ return OB.length; }
+function obPush(action, payload, label){
+  var key=OB_KEY[action]?action+'|'+OB_KEY[action](payload):'';
+  if(key) OB=OB.filter(function(it){ return it.sending || it.key!==key; });
+  var it={id:Date.now().toString(36)+'-'+(++OB_SEQ), action:action, payload:payload, label:label||'', key:key};
+  try{ if(OB_APPLY[action]) OB_APPLY[action](payload, it); }catch(e){ console.error(e); }
+  OB.push(it); obSave(); obPaint(); obKick(0);
+  return it;
+}
+function obKick(ms){ if(OB_TIMER){ clearTimeout(OB_TIMER); OB_TIMER=null; } OB_TIMER=setTimeout(obRun, ms||0); }
+function obRun(){
+  OB_TIMER=null;
+  if(OB_BUSY || !OB.length || !S.user || !S.token) return;
+  if(navigator.onLine===false){ obPaint(); obKick(5000); return; }
+  var it=OB[0]; OB_BUSY=true; it.sending=true; obPaint();
+  gasPostRaw(it.action, it.payload).then(function(res){
+    OB_BUSY=false; it.sending=false;
+    OB=OB.filter(function(x){ return x!==it; }); obSave(); OB_FAIL=0;
+    if(!res || res.ok===false){
+      var why=res&&res.error==='forbidden'?'không có quyền':res&&res.error?res.error:'máy chủ từ chối';
+      showToast('Không lưu được'+(it.label?' ('+it.label+')':'')+': '+why+'. Đã tải lại dữ liệu.','error');
+      reloadView(true);
+    }else{
+      try{ if(OB_DONE[it.action]) OB_DONE[it.action](it.payload, res, it); }catch(e){ console.error(e); }
+      if(typeof opsBroadcast==='function') opsBroadcast(it, res);
+    }
+    obPaint(); if(OB.length) obKick(0);
+  }).catch(function(e){
+    OB_BUSY=false; it.sending=false; OB_FAIL++;
+    var wait=[2000,5000,10000,20000,30000][Math.min(OB_FAIL-1,4)];
+    console.warn('outbox retry in',wait,e); obPaint(); obKick(wait);
+  });
+}
+function obReapply(){ OB.forEach(function(it){ try{ if(OB_APPLY[it.action]) OB_APPLY[it.action](it.payload, it); }catch(e){} }); }
+function obResume(){ obLoad(); obReapply(); obPaint(); if(OB.length){ rerenderKeep(); obKick(500); } }
+function obStop(){ if(OB_TIMER){ clearTimeout(OB_TIMER); OB_TIMER=null; } OB=[]; OB_FAIL=0; obPaint(); }
+function obRetryNow(){ OB_FAIL=0; obKick(0); }
+/* chỉ báo nhỏ góc dưới trái: đang đồng bộ / chưa đồng bộ được */
+function obPaint(){
+  var el=document.getElementById('obPill');
+  if(!el){ el=document.createElement('div'); el.id='obPill'; el.className='ob-pill hidden'; document.body.appendChild(el); }
+  if(!OB.length){ el.className='ob-pill hidden'; el.innerHTML=''; return; }
+  var bad=OB_FAIL>0 || navigator.onLine===false;
+  el.className='ob-pill'+(bad?' bad':'');
+  el.innerHTML=bad
+    ? '<span class="ob-dot"></span>Chưa đồng bộ '+OB.length+' thay đổi — đang thử lại <button onclick="obRetryNow()">Thử ngay</button>'
+    : '<span class="ob-spin"></span>Đang đồng bộ '+OB.length+' thay đổi…';
+}
+window.addEventListener('online', function(){ obRetryNow(); });
+window.addEventListener('offline', obPaint);
+window.addEventListener('beforeunload', function(e){ if(OB.length){ e.preventDefault(); e.returnValue=''; } });
+/* vẽ lại màn hình hiện tại, giữ vị trí cuộn */
+function rerenderKeep(){
+  var y=window.scrollY;
+  try{
+    if(isStaff()){
+      if(S.gradeCtx) return;                      /* đang chấm bài: không vẽ đè */
+      if(S.lab==null) goAdmin(S.adminTab||'submissions');
+    }else if(S.lab==null && typeof goLabs==='function' && !S.svTab){ /* SV: màn hình chính tự vẽ khi chuyển tab */ }
+  }catch(e){ console.error(e); }
+  window.scrollTo(0,y);
+}
+function obNow(){ return new Date(Date.now()+(S.clockSkew||0)).toISOString(); }
+
+/* ---- điểm danh: GV sửa 1 ô ---- */
+OB_KEY.setAttendance=function(p){ return p.classId+'|'+p.studentId+'|'+p.no; };
+OB_APPLY.setAttendance=function(p){
+  DB.attendance=(DB.attendance||[]).filter(function(r){ return !(String(r.studentId)===String(p.studentId) && String(r.classId)===String(p.classId) && Number(r.no)===Number(p.no)); });
+  if(p.level==='absent' || p.level==='' || p.level==null) return;
+  var s=(DB.sessions||[]).find(function(x){ return String(x.classId)===String(p.classId) && Number(x.no)===Number(p.no); })||{};
+  DB.attendance.push({studentId:p.studentId, classId:p.classId, no:Number(p.no), date:s.date||'', time:'', lateMin:'', level:Number(p.level), type:'manual', hostClassId:'', hostNo:'', dist:'', by:S.user?S.user.id:''});
+};
+/* ---- chấm điểm báo cáo ---- */
+OB_KEY.saveGrade=function(p){ return p.groupId+'|'+p.course+'|'+p.lab; };
+OB_APPLY.saveGrade=function(p){
+  var r=ensureReport(p.groupId,p.course,Number(p.lab));
+  r.grade=p.grade; r.status='graded';
+  if(p.scPrep!==undefined) r.scPrep=p.scPrep===''?null:Number(p.scPrep);
+  if(p.scSkills!==undefined) r.scSkills=p.scSkills===''?null:Number(p.scSkills);
+  if(p.scResults!==undefined) r.scResults=p.scResults===''?null:Number(p.scResults);
+  if(p.dataJSON){ try{ r.data=JSON.parse(p.dataJSON); }catch(e){} }
+};
+/* ---- điểm trừ ---- */
+OB_APPLY.addDeduction=function(p, it){
+  var ids=JSON.parse(p.studentIds||'[]'), g=null, out=[];
+  ids.forEach(function(uid,i){
+    var u=userById(uid), c=u?classOf(u.classId):null;
+    for(var k=0;k<Math.max(1,Number(p.count)||1);k++)
+      out.push({id:'tmp-'+it.id+'-'+i+'-'+k, studentId:String(uid), classId:c?c.id:'', course:c?c.course:'', lab:Number(p.lab), no:p.no===''||p.no==null?'':Number(p.no), reason:p.reason, clo:p.clo, by:S.user?S.user.id:'', at:obNow(), pending:true});
+  });
+  DB.deductions=(DB.deductions||[]).filter(function(d){ return String(d.id).indexOf('tmp-'+it.id+'-')!==0; }).concat(out);
+};
+OB_DONE.addDeduction=function(p, res, it){
+  var items=res.items||(res.item?[res.item]:[]);
+  DB.deductions=(DB.deductions||[]).filter(function(d){ return String(d.id).indexOf('tmp-'+it.id+'-')!==0; }).concat(items);
+  if(typeof gsRefreshAfterDed==='function') gsRefreshAfterDed();
+};
+OB_APPLY.delDeduction=function(p){ DB.deductions=(DB.deductions||[]).filter(function(x){ return x.id!==p.id; }); };
+/* ---- đánh giá kỹ năng (cả buổi) ---- */
+OB_KEY.saveSkills=function(p){ return p.classId+'|'+p.no+'|'+p.rows; };
+OB_APPLY.saveSkills=function(p){
+  var rows=JSON.parse(p.rows||'[]'), at=obNow();
+  rows.forEach(function(x){
+    var lv={}; Object.keys(x.levels||{}).forEach(function(k){ var v=x.levels[k]; if(v===''||v==null) return; v=Number(v); if(v>=0&&v<=3) lv[k]=Math.round(v); });
+    DB.skillEvals=(DB.skillEvals||[]).filter(function(e){ return !(String(e.studentId)===String(x.studentId) && String(e.classId)===String(p.classId) && Number(e.no)===Number(p.no)); });
+    if(!Object.keys(lv).length && !String(x.note||'')) return;
+    DB.skillEvals.push({studentId:x.studentId, classId:p.classId, no:Number(p.no), lab:(x.lab===undefined||x.lab===null||x.lab==='')?'':Number(x.lab), levels:lv, note:String(x.note||''), by:S.user?S.user.id:'', at:at});
+  });
+};
+/* ---- ghi điểm chuyên cần / lý thuyết vào bảng Assess ---- */
+OB_APPLY.saveAssess=function(p){
+  var rows=JSON.parse(p.rows||'[]');
+  rows.forEach(function(r){
+    var a=(DB.assess||[]).find(function(x){ return String(x.studentId)===String(r.studentId) && String(x.course)===String(r.course); });
+    var v={studentId:r.studentId, course:r.course, theory:(r.theory===''||r.theory==null)?'':Number(r.theory), attendance:(r.attendance===''||r.attendance==null)?'':Number(r.attendance), note:r.note||''};
+    if(a) Object.assign(a,v); else (DB.assess=DB.assess||[]).push(v);
+  });
+};
+/* ---- SV: đã đọc nội dung bài học ---- */
+OB_KEY.markLessonRead=function(p){ return p.course+'|'+p.lab; };
+OB_APPLY.markLessonRead=function(p){
+  if(!S.user) return;
+  DB.lessonReads=(DB.lessonReads||[]).filter(function(r){ return !(String(r.studentId)===String(S.user.id) && String(r.course)===String(p.course) && String(r.lab)===String(p.lab)); });
+  DB.lessonReads.push({studentId:S.user.id, course:String(p.course), lab:String(p.lab), at:p.at||obNow()});
+};
+
 /* =================== THÔNG BÁO TRẠNG THÁI (đang tải / đã lưu / lỗi) ===================
    showToast(msg,'loading') -> trả về id, dùng với updateToast(id,...) khi có kết quả.
    showToast(msg,'success'|'error') -> tự đóng sau vài giây. */
@@ -1334,7 +1481,11 @@ function dismissToast(id){
 function loadBootstrap(){
   /* Gửi kèm mã tài khoản để máy chủ biết người gọi là giảng viên hay sinh viên
      — MSSV chỉ được trả về cho giảng viên (xem ghi chú trong Code.gs). */
-  return gasGet('bootstrap', {uid: S.user?S.user.id:''}).then(function(res){
+  return gasGet('bootstrap', {uid: S.user?S.user.id:''}).then(applyBootstrap);
+}
+/* v29: nạp dữ liệu khởi động (từ máy chủ, từ lần đăng nhập, hoặc từ bộ nhớ phiên) */
+function applyBootstrap(res, fromCache){
+    res = res || {};
     S.gasVer   = Number(res.ver||0);
     S.lastLoad = Date.now();
     if(typeof liveStart==='function') setTimeout(liveStart,0);
@@ -1365,7 +1516,11 @@ function loadBootstrap(){
         returnNote:r.returnNote||'', returnDeadline:r.returnDeadline||'', returnedAt:r.returnedAt||'',
         resubmittedAt:r.resubmittedAt||'', prevGrade:r.prevGrade==null?null:r.prevGrade };
     });
-  });
+    if(typeof obReapply==='function') obReapply();        /* thay đổi chưa đồng bộ: giữ trên màn hình */
+    if(typeof fbAuthWith==='function') fbAuthWith(res);    /* v30: đăng nhập Firebase bằng token máy chủ cấp */
+    if(typeof opsStart==='function' && FB_STATE==='ready') opsStart();   /* danh sách lớp có thể đã đổi */
+    if(!fromCache) sessSave(res);
+    return res;
 }
 
 /* =================== LOGIN =================== */
@@ -1448,7 +1603,7 @@ function doLogin(){
   var btn=document.querySelector('#loginScreen .btn-primary');
   btn.disabled=true; btn.textContent='Đang đăng nhập…';
 
-  gasPost('login', {id:u, pass:p}).then(function(res){
+  gasPost('login', {id:u, pass:p, withBoot:1}).then(function(res){
     if(!res || !res.ok){
       btn.disabled=false; btn.textContent='Đăng nhập';
       e.textContent = (res&&res.error==='locked')
@@ -1458,17 +1613,12 @@ function doLogin(){
       return;
     }
     S.user=res.user; S.token=res.token||null; S.svTab=null; S.mkOpts=null; S.pwMust=!!res.mustChange;
-    return loadBootstrap().then(function(){
+    var boot = res.boot ? Promise.resolve(applyBootstrap(res.boot)) : loadBootstrap();   /* v29: Code.gs mới trả kèm dữ liệu */
+    return boot.then(function(){
       btn.disabled=false; btn.textContent='Đăng nhập';
-      document.getElementById('loginScreen').classList.add('hidden');
-      document.getElementById('app').classList.remove('hidden');
-      document.getElementById('tbUser').innerHTML='<b>'+S.user.name+'</b> · '+S.user.id;
-      var rb=document.getElementById('tbRole');
-      rb.textContent = isAdmin() ? 'Quản trị' : (isStaff() ? 'Giảng viên' : (groupOf(S.user.groupId)?groupOf(S.user.groupId).name:'Chưa có nhóm'));
-      rb.className='badge-role'+(isStaff()?' admin':'');
-      document.getElementById('tbPw').classList.toggle('hidden', !isStaff() || isAdmin());   /* chỉ GV đổi mật khẩu; admin cố định */
-      if(isStaff()) goAdmin(); else goLabs();
+      enterApp();
       if(S.pwMust || DB.pwMust) openChangePw(true);
+      if(typeof obResume==='function') obResume();
     });
   }).catch(function(err){
     btn.disabled=false; btn.textContent='Đăng nhập';
@@ -1477,8 +1627,51 @@ function doLogin(){
     console.error(err);
   });
 }
+/* Vào giao diện chính sau khi có người dùng + dữ liệu */
+function enterApp(){
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('app').classList.remove('hidden');
+      document.getElementById('tbUser').innerHTML='<b>'+S.user.name+'</b> · '+S.user.id;
+      var rb=document.getElementById('tbRole');
+      rb.textContent = isAdmin() ? 'Quản trị' : (isStaff() ? 'Giảng viên' : (groupOf(S.user.groupId)?groupOf(S.user.groupId).name:'Chưa có nhóm'));
+      rb.className='badge-role'+(isStaff()?' admin':'');
+      document.getElementById('tbPw').classList.toggle('hidden', !isStaff() || isAdmin());   /* chỉ GV đổi mật khẩu; admin cố định */
+      if(isStaff()) goAdmin(); else goLabs();
+}
+/* ===== v29: GIỮ PHIÊN TRONG TAB =====
+   Lưu người dùng + token + dữ liệu khởi động vào sessionStorage: bấm F5 vào lại ngay,
+   không phải đăng nhập và chờ tải; đóng tab là hết phiên (an toàn cho máy dùng chung).
+   Sau khi hiện dữ liệu cũ, tự tải bản mới ở nền rồi vẽ lại. */
+var SESS_KEY='tnvl-sess';
+function sessSave(boot){
+  if(!S.user || !S.token) return;
+  var o={user:S.user, token:S.token, pwMust:!!S.pwMust, at:Date.now()};
+  try{ sessionStorage.setItem(SESS_KEY, JSON.stringify(Object.assign({boot:boot},o))); }
+  catch(e){ try{ sessionStorage.setItem(SESS_KEY, JSON.stringify(o)); }catch(e2){} }   /* quá lớn: chỉ giữ phiên */
+}
+function sessClear(){ try{ sessionStorage.removeItem(SESS_KEY); }catch(e){} }
+function sessRestore(){
+  var o=null; try{ o=JSON.parse(sessionStorage.getItem(SESS_KEY)||'null'); }catch(e){}
+  if(!o || !o.user || !o.token) return false;
+  S.user=o.user; S.token=o.token; S.pwMust=!!o.pwMust; S.svTab=null; S.mkOpts=null;
+  if(o.boot){
+    try{ applyBootstrap(o.boot, true); enterApp(); }catch(e){ console.error(e); o.boot=null; }
+  }
+  var fresh=function(){
+    if(!o.boot){ return loadBootstrap().then(function(){ enterApp(); if(S.pwMust||DB.pwMust) openChangePw(true); }); }
+    return reloadView(true);
+  };
+  fresh().then(function(){ if(typeof obResume==='function') obResume(); })
+    .catch(function(e){ console.error(e); if(!o.boot){ sessClear(); doLogout(); } });
+  return true;
+}
+window.addEventListener('load', function(){ if(!S.user) sessRestore(); });
 document.getElementById('liPass').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
 function doLogout(){
+  if(typeof obCount==='function' && obCount()>0 && !confirm('Còn '+obCount()+' thay đổi chưa đồng bộ lên máy chủ. Các thay đổi này được giữ trên máy và sẽ tự gửi khi bạn đăng nhập lại.\n\nVẫn đăng xuất?')) return;
+  sessClear();
+  if(typeof obStop==='function') obStop();
+  if(typeof fbSignOut==='function') fbSignOut();
   closeReportChannel();
   closeProgressChannel();
   if(typeof liveStop==='function') liveStop();

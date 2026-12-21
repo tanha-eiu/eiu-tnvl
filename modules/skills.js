@@ -195,15 +195,12 @@ function skSave(after){
     return {studentId:uid, lab:rot[u.groupId]===undefined?'':rot[u.groupId], levels:d.levels, note:(d.note||'').trim()};
   }).filter(function(r){ return Object.keys(r.levels).length || r.note || (S.skDraft[r.studentId].had); });
   if(!rows.length){ alert('Chưa có đánh giá nào để lưu.'); return; }
-  var btn=document.querySelector('#skBody .sch-bar .btn-primary, #skBody .skm-save'); if(btn){ btn.disabled=true; btn.textContent='Đang lưu…'; }
-  var tId=showToast('Đang lưu đánh giá kỹ năng…','loading');
-  gasPost('saveSkills',{classId:c.id, no:S.skNo, rows:JSON.stringify(rows)}).then(function(res){
-    if(!res||!res.ok){ updateToast(tId,res&&res.error==='forbidden'?'Lớp này không thuộc quyền của bạn.':'Không lưu được — thử lại.','error'); if(btn){btn.disabled=false;btn.textContent='Lưu đánh giá';} return; }
-    updateToast(tId,'Đã lưu đánh giá '+res.saved+' sinh viên.','success');
-    S.skDraft=null; S.skDirty=false;
-    if(typeof after==='function') after();
-    refreshAndRender(function(){ goAdmin('skills'); });
-  });
+  /* v29: áp ngay + đồng bộ nền */
+  obPush('saveSkills',{classId:c.id, no:S.skNo, rows:JSON.stringify(rows)}, 'đánh giá kỹ năng');
+  showToast('Đã lưu đánh giá '+rows.length+' sinh viên.','success');
+  S.skDraft=null; S.skDirty=false;
+  if(typeof after==='function') after();
+  goAdmin('skills');
 }
 
 /* ---------- tổng hợp: kiểm định, radar, heatmap ---------- */

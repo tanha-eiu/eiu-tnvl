@@ -464,11 +464,9 @@ function openAttCell(uid, no){
   modalOpen('Sửa điểm danh', b, null, 460);
 }
 function setAttCell(uid,no,level){
-  var tId=showToast('Đang lưu…','loading');
-  gasPost('setAttendance',{classId:S.attClass, studentId:uid, no:no, level:level}).then(function(res){
-    if(!res||!res.ok){ updateToast(tId,res&&res.error==='forbidden'?'Lớp này không thuộc quyền của bạn.':'Không lưu được.','error'); return; }
-    updateToast(tId,'Đã lưu.','success'); closeModal(); refreshAndRender(function(){ goAdmin('attend'); });
-  });
+  /* v29: áp ngay + đồng bộ nền */
+  obPush('setAttendance',{classId:S.attClass, studentId:uid, no:no, level:level}, 'điểm danh');
+  closeModal(); rerenderKeep();
 }
 
 function openAttSettings(){
@@ -525,12 +523,9 @@ function pushAttendanceScores(){
     var a=DB.assess.find(function(x){ return x.studentId===u.id && x.course===c.course; })||{};
     return {studentId:u.id, course:c.course, theory:(a.theory==null?'':a.theory), attendance:attSummary(u.id,c.id).scoreFinal, note:a.note||''};
   });
-  var tId=showToast('Đang ghi điểm chuyên cần…','loading');
-  gasPost('saveAssess',{rows:JSON.stringify(rows)}).then(function(res){
-    if(!res||!res.ok){ updateToast(tId,'Không lưu được — thử lại.','error'); return; }
-    updateToast(tId,'Đã ghi điểm chuyên cần cho '+res.saved+' sinh viên.','success');
-    refreshAndRender(function(){ goAdmin('attend'); });
-  });
+  obPush('saveAssess',{rows:JSON.stringify(rows)}, 'điểm chuyên cần');
+  showToast('Đã ghi điểm chuyên cần cho '+rows.length+' sinh viên.','success');
+  rerenderKeep();
 }
 
 /* ---------- xuất Excel ---------- */

@@ -1,0 +1,23 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "reports": {
+      "_sync": {
+        ".read": "auth != null",
+        "$k": { ".write": "auth != null" }
+      },
+      "$rid": {
+        ".read": "auth != null && (auth.token.staff === true || $rid.beginsWith(auth.token.gid + '-'))",
+        ".write": "auth != null && (auth.token.staff === true || $rid.beginsWith(auth.token.gid + '-'))"
+      }
+    },
+    "ops": {
+      "$cls": {
+        ".read": "auth != null && auth.token.staff === true",
+        ".write": "auth != null && auth.token.staff === true",
+        ".indexOn": ["at"]
+      }
+    }
+  }
+}

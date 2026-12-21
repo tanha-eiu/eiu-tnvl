@@ -44,7 +44,7 @@ function lcMarkRead(course, lab){
   try { localStorage.setItem(lcReadKey(), JSON.stringify(m)); } catch(e){}
   DB.lessonReads=(DB.lessonReads||[]).filter(function(r){ return !(String(r.studentId)===String(S.user.id) && String(r.course)===String(course) && String(r.lab)===String(lab)); });
   DB.lessonReads.push({studentId:S.user.id, course:String(course), lab:String(lab), at:now});
-  if ((S.gasVer||0) >= 23) gasPost('markLessonRead',{course:String(course), lab:String(lab)}).catch(function(){});
+  if ((S.gasVer||0) >= 23) obPush('markLessonRead',{course:String(course), lab:String(lab), at:now}, 'đã đọc bài');
 }
 function openLabContent(course, lab){
   var it = lcContentOf(course, lab); if (!it) return;

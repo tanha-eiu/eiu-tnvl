@@ -302,23 +302,11 @@ function saveGradeInline(goNext){
   if(!r.data.html) r.data.html={};
   r.data.html['info-gvnote']=esc(note).replace(/\n/g,'<br>');
   var st=document.getElementById('gSaveState'); if(st) st.textContent='Đang lưu…';
-  document.querySelectorAll('.gs-act button').forEach(function(b){ b.disabled=true; });
-  var tId=showToast('Đang lưu điểm…','loading');
-  gasPost('saveGrade',{groupId:c.gid, course:c.course, lab:c.lab, grade:sc,
-                       scPrep:v.prep, scSkills:v.skills, scResults:v.results, dataJSON:JSON.stringify(r.data)})
-    .then(function(res){
-      document.querySelectorAll('.gs-act button').forEach(function(b){ b.disabled=false; });
-      if(!res||!res.ok){ if(st) st.textContent='Lưu thất bại — thử lại'; updateToast(tId,'Lưu điểm thất bại — thử lại.','error'); return; }
-      r.grade=sc; r.scPrep=v.prep; r.scSkills=v.skills; r.scResults=v.results; r.status='graded';
-      updateToast(tId,'Đã lưu điểm '+gsNum(sc)+'.','success');
-      if(S.gradeCtx!==c) return;   /* đã rời màn hình chấm trong lúc lưu */
-      if(goNext) gsQueueGo(1); else goAdmin('submissions');
-    })
-    .catch(function(err){
-      document.querySelectorAll('.gs-act button').forEach(function(b){ b.disabled=false; });
-      if(st) st.textContent='Không kết nối được máy chủ';
-      updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err);
-    });
+  /* v29: lưu qua hàng đợi đồng bộ — áp điểm ngay, chuyển bài tiếp theo không phải chờ máy chủ */
+  obPush('saveGrade',{groupId:c.gid, course:c.course, lab:c.lab, grade:sc,
+                      scPrep:v.prep, scSkills:v.skills, scResults:v.results, dataJSON:JSON.stringify(r.data)}, 'điểm '+c.course+' '+labTag(c.course,c.lab));
+  showToast('Đã lưu điểm '+gsNum(sc)+'.','success');
+  if(goNext) gsQueueGo(1); else goAdmin('submissions');
 }
 
 /* =====================================================================
@@ -419,24 +407,17 @@ function gsSaveDeduction(){
     if(!reason){ alert('Nhập lý do trừ điểm.'); return; }
     var r=document.querySelector('input[name="gsClo"]:checked'); clo=r?r.value:'CLO6';
   }else{ reason=DED_REASONS[d.pick].t; clo=DED_REASONS[d.pick].clo; }
-  var btn=document.getElementById('gsDedOk'); btn.disabled=true; btn.textContent='Đang lưu…';
-  gasPost('addDeduction',{studentIds:JSON.stringify(d.uids), studentId:d.uids[0], count:d.count, lab:d.lab, no:d.no, reason:reason, clo:clo}).then(function(res){
-    if(!res||!res.ok){ btn.disabled=false; gsDedLabel(); showToast(res&&res.error==='forbidden'?'Bạn không phụ trách lớp này.':'Không lưu được — thử lại.','error'); return; }
-    var items=res.items||(res.item?[res.item]:[]);
-    DB.deductions=(DB.deductions||[]).concat(items);
-    closeModal(); showToast('Đã trừ điểm '+items.length+' lần: '+reason,'success');
-    gsRefreshAfterDed();
-  }).catch(function(){ btn.disabled=false; gsDedLabel(); showToast('Không kết nối được máy chủ.','error'); });
+  obPush('addDeduction',{studentIds:JSON.stringify(d.uids), studentId:d.uids[0], count:d.count, lab:d.lab, no:d.no, reason:reason, clo:clo}, 'điểm trừ');
+  closeModal(); showToast('Đã trừ điểm '+(d.uids.length*Math.max(1,Number(d.count)||1))+' lần: '+reason,'success');
+  gsRefreshAfterDed();
 }
 function gsDelDeduction(id){
   var d=(DB.deductions||[]).find(function(x){return x.id===id;}); if(!d) return;
   var u=userById(d.studentId);
   if(!confirm('Bỏ lần trừ điểm này?\n'+(u?u.name+' · ':'')+labTag(d.course,d.lab)+' · '+d.reason)) return;
-  gasPost('delDeduction',{id:id}).then(function(res){
-    if(!res||!res.ok){ showToast('Không xoá được — thử lại.','error'); return; }
-    DB.deductions=DB.deductions.filter(function(x){return x.id!==id;});
-    showToast('Đã bỏ lần trừ điểm.','success'); gsRefreshAfterDed();
-  });
+  if(String(id).indexOf('tmp-')===0){ showToast('Lần trừ điểm này đang được đồng bộ — thử lại sau vài giây.','error'); return; }
+  obPush('delDeduction',{id:id}, 'bỏ điểm trừ');
+  showToast('Đã bỏ lần trừ điểm.','success'); gsRefreshAfterDed();
 }
 function gsRefreshAfterDed(){
   if(S.gradeCtx && document.getElementById('gsMembers')) gsRecalc();
