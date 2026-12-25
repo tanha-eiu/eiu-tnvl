@@ -68,13 +68,18 @@ function resPairLine(id, label, unit, calcKey, grade){
 
 function buildBangAB(){
   var h='<div class="tscroll"><table class="data"><thead><tr><th class="rl">Lần đo</th>';
-  h+='<th>B (mm)</th><th>b (mm)</th></tr></thead><tbody>';
+  h+='<th>B (mm)</th><th>b (mm)</th><th>d (mm)</th><th>Δd (mm)</th></tr></thead><tbody>';
   for(var i=1;i<=3;i++){
     h+='<tr><td class="rl">'+i+'</td>';
     h+='<td><input data-f="B-'+i+'"></td>';
     h+='<td><input data-f="b-'+i+'"></td>';
+    /* v31: d, Δd là cột tính toán (vàng) — không phải số liệu thô */
+    h+='<td class="dc"><input data-f="d-'+i+'"></td>';
+    h+='<td class="dc"><input data-f="dd-'+i+'"></td>';
     h+='</tr>';
   }
+  h+='<tr class="mean"><td class="rl">Trung bình</td><td></td><td></td>';
+  h+='<td class="dc"><input data-f="d-tb"></td><td class="dc"><input data-f="dd-tb"></td></tr>';
   h+='</tbody></table></div>';
   return h;
 }

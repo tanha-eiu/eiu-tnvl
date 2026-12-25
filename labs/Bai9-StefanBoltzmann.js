@@ -39,18 +39,11 @@
      ĐÃ kiểm chứng T1..T8 bằng số — khớp tài liệu đến 4-5 chữ số thập phân
      (VD T1: tính=899,507 , tài liệu=899,506559).
 
-   III.3/4 — Vẽ đồ thị ln(Utherm) theo T (chỉ dùng các điểm Utherm>0 — 2 điểm
-   đầu của tài liệu có Utherm âm nên ln không xác định, bỏ, đúng như tài liệu
-   chỉ vẽ 6/8 điểm) rồi ĐỌC BẰNG TAY góc nghiêng α của đường tiếp tuyến trên
-   giấy vẽ đồ thị thật (không phải hồi quy tuyến tính toàn bộ — đường cong,
-   không phải đường thẳng, nên hệ thống KHÔNG tự tính góc hộ, chỉ vẽ lại đúng
-   các điểm sinh viên đã nhập ở Bảng 2 để tham khảo trực quan, giống cơ chế
-   afterRender+Chart.js đã dùng ở Bai2-GiaTocTrongTruong.js). Sinh viên tự đọc
-   α trên đồ thị giấy rồi nhập vào ô — hệ thống chỉ tính tiếp S=tanα và %so
-   với lý thuyết (S=4) từ CHÍNH α đã nhập (tự-đối-chiếu-với-số-liệu-của-mình,
-   cùng kiểu Bài 6A dùng chính l1/l2 sinh viên nhập để tự kiểm Rx).
-   Kiểm chứng bằng số của tài liệu: α=70,2° → S=tan(70,2°)=2,7776 (tài liệu:
-   2,778) → %=69,44% (tài liệu: 69,45%) — khớp.
+   III.3/4 — (v31) Đồ thị ln(Utherm) theo ln(T): Utherm = k·T^S ⇒
+   ln Utherm = S·ln T + ln k. Hệ thống tự fit tuyến tính y = ax + b (chỉ các
+   điểm Utherm>0), hiện phương trình + R² dưới đồ thị; sinh viên chép lại a
+   vào ô S, so với lý thuyết S = 4. compute() fit lại từ Bảng 2 để đối chiếu.
+   ln T lấy ở cột lnT, nếu trống thì tính từ cột T.
 
    Định luật Stefan-Boltzmann: εT = σ·T⁴ (năng suất phát xạ toàn phần của vật
    đen tuyệt đối tỉ lệ lũy thừa bậc 4 nhiệt độ tuyệt đối) — nêu sẵn trong đề,
@@ -76,9 +69,10 @@ function buildBang1(){
   h+='<th>I (mA)</th><th>U (mV)</th><th>R(t<sub>R</sub>) = U/I (Ω)</th></tr></thead><tbody>';
   B1_I_DEFAULT.forEach(function(iv,idx){
     h+='<tr><td class="rl">'+(idx+1)+'</td>';
-    h+='<td><input data-f="b1-I-'+idx+'" value="'+iv+'"></td>';
-    h+='<td><input data-f="b1-U-'+idx+'"></td>';
-    h+='<td><input data-f="b1-R-'+idx+'"></td>';
+    /* v31: I, U cho sẵn; R = U/I là cột tính toán (vàng) */
+    h+='<td class="gv"><input data-f="b1-I-'+idx+'" value="'+iv+'"></td>';
+    h+='<td class="gv"><input data-f="b1-U-'+idx+'" value="'+[6.8,13.5,20.5][idx]+'"></td>';
+    h+='<td class="dc"><input data-f="b1-R-'+idx+'"></td>';
     h+='</tr>';
   });
   h+='</tbody></table></div>';
@@ -152,45 +146,66 @@ function buildLab9Doc(mode){
   h+='<p class="formula-line">R(t)<sub>i</sub> = U<sub>i</sub>/I<sub>i</sub> &nbsp; ; &nbsp; T = 273 + '+LabUtils.frac('1','2β')+'·[√(α² + 4β·('+LabUtils.frac('R(t)','R<sub>0</sub>')+' − 1)) − α]</p>';
   h+=LabUtils.workBlock('w-T','Trình bày cách tính T (tại 1 điểm làm ví dụ minh họa, các điểm còn lại tính tương tự) rồi điền đủ 8 điểm R(t), T, lnT, lnUtherm vào Bảng 2 ở mục II.');
 
-  h+='<div class="subsub">3–4. Vẽ đồ thị ln(U<sub>therm</sub>) theo T và đọc độ dốc</div>';
-  h+='<p class="hint">Vẽ trên giấy đồ thị thật rồi tự đọc góc nghiêng α của đường tiếp tuyến (chỉ dùng các điểm U<sub>therm</sub> &gt; 0). Đồ thị bên dưới chỉ vẽ lại đúng các điểm đã nhập ở Bảng 2 để tham khảo trực quan — hệ thống KHÔNG tự đo góc hộ vì đường cong, không phải đường thẳng.</p>';
-  h+='<div class="panel" style="margin:10px 0 22px;"><div class="panel-body">';
+  h+='<div class="subsub">3–4. Đồ thị ln(U<sub>therm</sub>) theo ln(T) — xác định số mũ S</div>';
+  h+='<p class="formula-line">U<sub>therm</sub> = k·T<sup>S</sup> &nbsp;⇒&nbsp; ln U<sub>therm</sub> = S·ln T + ln k &nbsp; (dạng y = ax + b, với a = S; lý thuyết S = 4)</p>';
+  h+='<p class="hint">Hệ thống tự vẽ các điểm (ln T ; ln U<sub>therm</sub>) từ Bảng 2 (chỉ các điểm U<sub>therm</sub> &gt; 0) và fit tuyến tính. Nhập lại hệ số a trên phương trình vào ô bên dưới.</p>';
+  h+='<div class="panel" style="margin:10px 0 8px;"><div class="panel-body">';
   h+='<div style="position:relative;height:300px;"><canvas id="lab9Chart"></canvas></div>';
+  h+='<div id="lab9Eq" style="text-align:center;font-weight:600;margin-top:8px;">—</div>';
   h+='</div></div>';
-  h+='<p class="hint">Định luật Stefan-Boltzmann: năng suất phát xạ toàn phần của một vật đen tuyệt đối tỉ lệ với lũy thừa bậc 4 của nhiệt độ tuyệt đối — ε<sub>T</sub> = σ·T⁴ (so sánh: log U<sub>therm</sub> = 4·log T + const, ứng với độ dốc lý thuyết S = 4).</p>';
-  h+='<div class="instr">α đọc từ đồ thị (°): <input data-f="res-alpha" style="width:70px;"></div>';
-  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — độ dốc thực nghiệm S và so với lý thuyết</div><div class="'+LabUtils.cpGridClass()+'">';
-  h+=LabUtils.cpItem('res-S','S = tan α =','')+LabUtils.cpItem('res-pct','So với lý thuyết (S=4) =','%');
+  h+='<div class="cpbox"><div class="cptitle">Chốt kết quả — số mũ thực nghiệm S và so với lý thuyết</div><div class="'+LabUtils.cpGridClass()+'">';
+  h+=LabUtils.cpItem('res-S','S = a =','')+LabUtils.cpItem('res-pct','So với lý thuyết (S=4) =','%');
   h+='</div></div>';
 
   h+='</div></div>';
   return h;
 }
 
-/* --------- Vẽ đồ thị ln(Utherm) theo T từ chính số liệu Bảng 2 đã nhập --------- */
+/* --------- v31: Fit tuyến tính ln(Utherm) theo ln(T) ---------
+   get(key) trả về chuỗi số liệu; ln T lấy ở cột lnT, nếu trống thì tính từ T.
+   Chỉ dùng điểm Utherm>0 (ln xác định) — tức là có giá trị ln Utherm. */
+function lab9Points(get){
+  var num=LabUtils.num, pts=[];
+  for(var i=1;i<=N2;i++){
+    var x=num(get('b2-lnT-'+i)), T=num(get('b2-T-'+i)), y=num(get('b2-lnUth-'+i));
+    if(!isFinite(x) && isFinite(T) && T>0) x=Math.log(T);
+    if(isFinite(x) && isFinite(y)) pts.push({x:x,y:y});
+  }
+  pts.sort(function(a,b){return a.x-b.x;});
+  return pts;
+}
+function lab9Fit(pts){
+  var n=pts.length; if(n<2) return null;
+  var sx=0,sy=0,sxx=0,sxy=0,syy=0;
+  pts.forEach(function(p){sx+=p.x;sy+=p.y;sxx+=p.x*p.x;sxy+=p.x*p.y;syy+=p.y*p.y;});
+  var d=n*sxx-sx*sx; if(!d) return null;
+  var a=(n*sxy-sx*sy)/d, b=(sy-a*sx)/n;
+  var my=sy/n, ssTot=syy-n*my*my, ssRes=0;
+  pts.forEach(function(p){var e=p.y-(a*p.x+b); ssRes+=e*e;});
+  return {a:a, b:b, r2: ssTot>0 ? 1-ssRes/ssTot : 1, n:n};
+}
 var lab9Chart=null;
 function renderLab9Chart(){
-  var c=document.getElementById('lab9Chart');
-  if(!c) return;
+  var c=document.getElementById('lab9Chart'); if(!c) return;
+  var eq=document.getElementById('lab9Eq');
   if(typeof Chart==='undefined'){
     if(c.parentNode) c.parentNode.innerHTML='<p class="hint" style="color:#c62828;">Không tải được thư viện vẽ đồ thị (Chart.js) — kiểm tra kết nối mạng rồi tải lại trang.</p>';
     return;
   }
-  var num=LabUtils.num;
-  var pts=[];
-  for(var i=1;i<=N2;i++){
-    var T=num(document.querySelector('#docRoot [data-f="b2-T-'+i+'"]') ? document.querySelector('#docRoot [data-f="b2-T-'+i+'"]').value : '');
-    var lnU=num(document.querySelector('#docRoot [data-f="b2-lnUth-'+i+'"]') ? document.querySelector('#docRoot [data-f="b2-lnUth-'+i+'"]').value : '');
-    if(isFinite(T) && isFinite(lnU)) pts.push({x:T,y:lnU});
-  }
-  pts.sort(function(a,b){return a.x-b.x;});
+  var pts=lab9Points(function(k){ var el=document.querySelector('#docRoot [data-f="'+k+'"]'); return el?el.value:''; });
+  var f=lab9Fit(pts), fm=LabUtils.fm, line=[];
+  if(f){ var x0=pts[0].x, x1=pts[pts.length-1].x; line=[{x:x0,y:f.a*x0+f.b},{x:x1,y:f.a*x1+f.b}]; }
+  var vn=function(v){ return String(fm(v,4)).replace('.',','); };   /* dấu phẩy thập phân */
+  if(eq) eq.innerHTML = f ? ('y = '+vn(f.a)+'x '+(f.b<0?'− ':'+ ')+vn(Math.abs(f.b))+' &nbsp;&nbsp; R² = '+vn(f.r2)) : 'Cần ít nhất 2 điểm có ln U<sub>therm</sub> để fit';
   if(lab9Chart) lab9Chart.destroy();
   lab9Chart=new Chart(c.getContext('2d'), {
-    type:'line',
-    data:{ datasets:[{ label:'ln(Utherm) theo T', data:pts,
-      borderColor:'#c62828', backgroundColor:'#c62828', showLine:true, spanGaps:true }] },
-    options:{ responsive:true, maintainAspectRatio:false,
-      scales:{ x:{type:'linear', title:{display:true,text:'T (K)'}}, y:{title:{display:true,text:'ln(Utherm)'}} },
+    type:'scatter',
+    data:{ datasets:[
+      { label:'Số liệu đo', data:pts, borderColor:'#1565c0', backgroundColor:'#1565c0', pointRadius:5 },
+      { label:'Fit tuyến tính', data:line, type:'line', borderColor:'#c62828', borderWidth:2, pointRadius:0, fill:false }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      scales:{ x:{type:'linear', title:{display:true,text:'ln T'}}, y:{title:{display:true,text:'ln(Utherm)'}} },
       plugins:{ legend:{position:'top'} } }
   });
 }
@@ -198,7 +213,7 @@ function afterRenderLab9(mode){
   renderLab9Chart();
   if(mode==='edit'){
     for(var i=1;i<=N2;i++){
-      ['b2-T-'+i,'b2-lnUth-'+i].forEach(function(key){
+      ['b2-T-'+i,'b2-lnT-'+i,'b2-lnUth-'+i].forEach(function(key){
         var el=document.querySelector('#docRoot [data-f="'+key+'"]');
         if(el) el.addEventListener('input', renderLab9Chart);
       });
@@ -245,11 +260,11 @@ function computeLab9(F){
     out['res-R0']=fm(R0,6)+' ± '+fm(dR0,6);
   }
 
-  var alphaDeg=num(F['res-alpha']);
-  if(isFinite(alphaDeg)){
-    var S=Math.tan(alphaDeg*Math.PI/180);
-    out['res-S']=fm(S,3);
-    out['res-pct']=fm(S/4*100,2);
+  /* v31: S = hệ số góc a của fit ln(Utherm) theo ln(T) từ chính Bảng 2 */
+  var ft=lab9Fit(lab9Points(function(k){ return F[k]; }));
+  if(ft){
+    out['res-S']=fm(ft.a,4);
+    out['res-pct']=fm(ft.a/4*100,2);
   }
 
   return out;

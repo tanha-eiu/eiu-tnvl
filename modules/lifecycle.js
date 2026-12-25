@@ -322,12 +322,14 @@ function closeRawSheet(save){
 
 function resubmitReport(lab){
   var g=groupOf(S.user.groupId);
-  if(!confirm('Nộp lại bài '+lab+'? Sau khi nộp lại, bài sẽ khoá để giảng viên chấm.')) return;
+  if(!confirm('Nộp lại '+labTag(g.course,lab)+'? Sau khi nộp lại, bài sẽ khoá để giảng viên chấm.')) return;
   var go=function(){
     var tId=showToast('Đang nộp lại…','loading');
     gasPost('resubmitReport',{groupId:g.id, course:g.course, lab:lab}).then(function(res){
       if(!res||!res.ok){ updateToast(tId,res&&res.error==='past-deadline'?'Đã quá hạn nộp lại.':'Không nộp lại được — thử lại.','error'); return; }
-      updateToast(tId,'Đã nộp lại bài '+lab+'.','success');
+      updateToast(tId,'Đã nộp lại '+labTag(g.course,lab)+'.','success');
+      var rr=reportOf(g.id,g.course,lab); if(rr){ rr.status='resubmitted'; rr.resubmittedAt=res.resubmittedAt||new Date().toISOString(); }
+      if(typeof rtMeta==='function') rtMeta(g.id,g.course,lab,{status:'resubmitted', at:res.resubmittedAt||new Date().toISOString()});
       dirty=false; refreshAndRender(function(){ goReport(lab); });
     });
   };
@@ -551,10 +553,10 @@ function rawView(gid, lab){
   '.rs-tbl{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;}',
   '.rs-tbl col.rs-c0w{width:96px;}',
   '@media (min-width:700px){ .rs-tbl col.rs-c0w{width:132px;} }',
-  '.rs-tbl th,.rs-tbl td{border-bottom:1px solid var(--line-soft);padding:5px 6px;text-align:center;}',
-  '.rs-tbl tr:last-child th,.rs-tbl tr:last-child td{border-bottom:none;}',
+  '.rs-tbl th,.rs-tbl td{border:1.5px solid var(--tbl-line);padding:5px 6px;text-align:center;}',
+  '',
   '.rs-tbl thead th{background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-soft);padding:8px 4px;line-height:1.3;}',
-  '.rs-tbl th.rs-c0{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:12px;font-weight:600;color:var(--ink);border-right:1px solid var(--line-soft);word-break:break-word;}',
+  '.rs-tbl th.rs-c0{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:12px;font-weight:600;color:var(--ink);border-right:1.5px solid var(--tbl-line);word-break:break-word;}',
   '.rs-tbl thead th.rs-c0{color:var(--ink-soft);font-size:12px;}',
   '.rs-tbl thead th.rs-top{border-bottom:1px solid var(--line-soft);color:var(--ink);}',
   '.rs-tbl td{min-width:0;}',

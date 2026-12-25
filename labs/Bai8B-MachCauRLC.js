@@ -67,6 +67,21 @@ function buildPairedTableDual(P, keyA, labelA, keyB, labelB){
   return h;
 }
 
+/* v31: bảng điền giá trị tính toán (ô vàng) — mỗi mẫu 1 hàng */
+function calcTable8B(P, head, rows, sym, unit){
+  var h='<div class="tscroll"><table class="data"><thead><tr><th class="rl">'+head+'</th>';
+  h+='<th><span class="ol">x</span> (mm)</th><th>Δ<span class="ol">x</span> (mm)</th>';
+  h+='<th><span class="ol">'+sym+'</span> ('+unit+')</th><th>Δ<span class="ol">'+sym+'</span> ('+unit+')</th>';
+  h+='</tr></thead><tbody>';
+  rows.forEach(function(r){
+    h+='<tr><td class="rl">'+r[1]+'</td>';
+    ['xb','dxb','v','dv'].forEach(function(c){ h+='<td class="dc"><input data-f="'+P+'t-'+r[0]+'-'+c+'"></td>'; });
+    h+='</tr>';
+  });
+  h+='</tbody></table></div>';
+  return h;
+}
+
 /* ---------- Tụ điện ---------- */
 function buildCPart(mode, P){
   P = P || '';
@@ -87,6 +102,8 @@ function buildCPart(mode, P){
   h+='<p class="formula-line">và sai số: '+LabUtils.frac('ΔC<sub>X</sub>','C<sub>X</sub>')+' = '+LabUtils.frac('ΔC<sub>n</sub>','C<sub>n</sub>')+' + |'+LabUtils.frac('1','l−x')+' − '+LabUtils.frac('1','x')+'|·Δx + |'+LabUtils.frac('1','l−x')+'|·Δl</p>';
   h+='<p class="hint">Với Δx = Δx<sub>dụng cụ</sub> + <span class="ol">Δx</span> (<span class="ol">Δx</span> lấy ở hàng "Trung bình" của Bảng 3) ; Δl = Δx<sub>dụng cụ</sub>.</p>';
   h+=LabUtils.workBlock(P+'w-c','Trình bày cách tính từng Δxᵢ = |<span class="ol">x</span> − xᵢ| (điền vào cột Δx ở Bảng 3, từng lần đo — chỉ x là số liệu đo), rồi <span class="ol">x</span>, <span class="ol">Δx</span> (hàng Trung bình) và C<sub>X</sub>, ΔC<sub>X</sub> theo công thức trên, cho cả 2 tụ điện mẫu 10nF và 100nF, rồi điền kết quả vào khung "Kết quả" ở mục VI bên dưới.');
+  h+='<p class="hint">Bảng 4. Giá trị tính toán — tụ điện.</p>';
+  h+=calcTable8B(P,'Tụ điện C<sub>X</sub> (nF)',[['x10nf','10'],['x100nf','100']],'C<sub>X</sub>','nF');
   h+='</div>';
 
   h+='<div class="sec"><h2 class="sec-title">VI. Kết quả</h2>';

@@ -51,7 +51,9 @@ function buildBang1(){
   [1,2,3].forEach(function(i){
     h+='<tr><td class="rl">'+i+'</td>';
     ['s-D0','s-f1','s-df1','b-d','b-e','b-f2','b-df2'].forEach(function(key){
-      h+='<td><input data-f="'+key+'-'+i+'"></td>';
+      /* v31: d của phương pháp Bessel cho sẵn (không phải số liệu đo) */
+      if(key==='b-d') h+='<td class="gv"><input data-f="b-d-'+i+'" value="'+[430,450,470][i-1]+'"></td>';
+      else h+='<td><input data-f="'+key+'-'+i+'"></td>';
     });
     h+='</tr>';
   });

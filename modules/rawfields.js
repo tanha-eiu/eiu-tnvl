@@ -38,11 +38,11 @@ var RAW_FIELDS = {
   /* PHYS100 Bài 5 = 8A (tab r, l) + 8B (tab c) */
   'PHYS100-5': /^(r-x(680|2200)-[123]|l-x(2mh|9mh)-[123]|c-x(10nf|100nf)-[123])$/,
   /* Bài 9 — Stefan–Boltzmann: I, U (bảng 1); U, I, Utherm (bảng 2) */
-  'PHYS103-9': /^(b1-[IU]-\d+|b2-(U|I|Uth)-\d+)$/,
+  'PHYS103-9': /^b2-(U|I|Uth)-\d+$/,
   /* Bài 10A — Thấu kính hội tụ: D₀ (Silbermann); d, e (Bessel) */
-  'PHYS103-10': /^(s-D0-[123]|b-[de]-[123])$/,
+  'PHYS103-10': /^(s-D0-[123]|b-e-[123])$/,
   /* Bài 10B — Thấu kính phân kỳ: g₂, b₂, d */
-  'PHYS103-11': /^(g2-[123]|b2-[123]|d-[123])$/,
+  'PHYS103-11': /^(g2-[123]|b2-[123])$/,
   /* Bài 11 — e/m: U, I tại r = 3, 4, 5 cm */
   'PHYS103-12': /^r0[345]-(u|I)-\d+$/,
   /* Bài 12 — Giao thoa: B, b, p từng lần */

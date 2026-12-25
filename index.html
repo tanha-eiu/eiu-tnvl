@@ -56,7 +56,7 @@ function toggleTheme(){
      gold      = checkpoint cần kiểm
      đỏ        = LỖI (chỉ lỗi, không dùng cho vùng GV nữa)
      gv (slate)= vùng giảng viên chấm — trung tính, không "báo động"        */
-  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee;
+  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee; --tbl-line:#1b1f24;
   --paper:#ffffff; --bg:#eaf0f5; --surface:#f2f6f9; --surface-hover:#e7eef3;
   --eiu:#123a6b; --eiu-dark:#0d2c52;
   --accent:#0693e3; --accent-dark:#0576b8; --accent-soft:#e5f4fd; --accent-line:#8ed1fc; --accent-text:#045a8c;
@@ -89,7 +89,7 @@ function toggleTheme(){
 
 /* ── DARK MODE: chỉ override GIÁ TRỊ token, không đổi cấu trúc ──────────── */
 :root[data-theme="dark"]{
-  --ink:#e6ecf2; --ink-soft:#9aa7b5; --line:#38434f; --line-soft:#2b3542;
+  --ink:#e6ecf2; --ink-soft:#9aa7b5; --line:#38434f; --line-soft:#2b3542; --tbl-line:#b9c3ce;
   --paper:#1a2330; --bg:#111823; --surface:#212c3a; --surface-hover:#283444;
   --eiu:#1c4e8a; --eiu-dark:#123a6b;
   --accent:#3aa9ec; --accent-dark:#2b8fd0; --accent-soft:rgba(6,147,227,.16); --accent-line:rgba(58,169,236,.4); --accent-text:#8fcdf3;
@@ -108,7 +108,7 @@ function toggleTheme(){
 /* PDF xuất ra LUÔN nền sáng như bản in — cô lập khỏi dark mode bằng cách
    khai báo lại token sáng trên chính host offscreen (không dùng selector con). */
 .pdf-host{
-  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee;
+  --ink:#16202b; --ink-soft:#586573; --line:#c2ccd6; --line-soft:#e4e9ee; --tbl-line:#1b1f24;
   --paper:#ffffff; --bg:#ffffff; --surface:#f2f6f9; --surface-hover:#e7eef3;
   --accent-soft:#e5f4fd; --accent-line:#8ed1fc; --accent-text:#045a8c;
   --gold:#9c6a06; --gold-soft:#fef6e0; --gold-line:#f0c869;
@@ -302,7 +302,7 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .sheet .dsub{text-align:center;font-size:14.5px;font-style:italic;color:var(--ink-soft);margin:0 0 22px;}
 
 table.info{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:14.5px;}
-table.info td{border:1px solid var(--line-soft);padding:6px 10px;vertical-align:top;}
+table.info td{border:1.5px solid var(--tbl-line);padding:6px 10px;vertical-align:top;}
 table.info .lb{color:var(--ink-soft);width:172px;font-family:var(--ui);font-size:14px;}
 table.info input{width:100%;border:none;background:transparent;border-bottom:1px dotted var(--line);font-family:var(--doc);font-size:14.5px;padding:4px 0;}
 table.info input:focus{outline:none;border-bottom:1px solid var(--accent);}
@@ -336,13 +336,17 @@ table.info input:focus{outline:none;border-bottom:1px solid var(--accent);}
 
 .tscroll{overflow-x:auto;margin-bottom:8px;border-radius:var(--radius-xs);}
 table.data{width:100%;min-width:760px;border-collapse:collapse;font-size:14px;}
-table.data th,table.data td{border:1px solid var(--line-soft);padding:5px 3px;text-align:center;}
+table.data th,table.data td{border:1.5px solid var(--tbl-line);padding:5px 3px;text-align:center;}
 table.data th{background:var(--surface);font-family:var(--ui);font-weight:600;font-size:13px;}
 table.data th.q{background:var(--th-q);}
 table.data .rl{background:var(--surface);font-family:var(--ui);font-weight:600;width:58px;font-size:13px;}
 table.data input{width:100%;min-width:48px;border:none;background:transparent;text-align:center;font-family:var(--doc);font-size:14px;padding:4px 0;}
 table.data input:focus{outline:none;background:var(--accent-soft);}
 table.data td.dc{background:var(--gold-soft);}
+/* v31: ô không điền (gạch chéo) — vd giá trị trung bình của cột không lấy trung bình */
+table.data td.na,table.data tr.mean td.na{background:linear-gradient(to top right,transparent calc(50% - 1px),var(--tbl-line) calc(50% - 1px),var(--tbl-line) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(to bottom right,transparent calc(50% - 1px),var(--tbl-line) calc(50% - 1px),var(--tbl-line) calc(50% + 1px),transparent calc(50% + 1px));}
+/* v31: ô có sẵn số liệu (giá trị cho trước, vẫn sửa được nếu dụng cụ khác) */
+table.data td.gv input{font-weight:600;}
 table.data tr.mean td{background:var(--accent-soft);}
 table.data tr.mean .rl{background:var(--mean-rl);}
 /* Bảng cầu dây Wheatstone (6A, 6B, Bài 4 gộp): cột nhãn rộng, 1 dòng */
@@ -860,7 +864,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.21-6';
+var APP_VER = '2026.12.25-1';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -2549,7 +2553,10 @@ function collectDocData(){
 function loadDocData(d){
   if(!d)return;
   Object.keys(d.fields||{}).forEach(function(k){
-    var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName==='INPUT')el.value=d.fields[k];});
+    var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName==='INPUT'){
+      /* v31: ô có sẵn số liệu (td.gv) — bản lưu cũ để trống thì giữ giá trị mặc định */
+      if(d.fields[k]===''&&el.defaultValue!==''&&el.closest('td.gv'))return;
+      el.value=d.fields[k];}});
   Object.keys(d.html||{}).forEach(function(k){
     var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName!=='INPUT')el.innerHTML=d.html[k];});
   Object.keys(d.math||{}).forEach(function(k){if(mfMap[k]){try{mfMap[k].latex(d.math[k]);}catch(e){}}});

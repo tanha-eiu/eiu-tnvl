@@ -150,23 +150,33 @@ document.addEventListener('input', function(e){
      ops/<lớp>. Các GV khác đang mở cùng lớp áp dụng ngay (~0,1 s), không phải tải lại từ máy chủ.
    ===================================================================== */
 var FB_STATE='unknown', FB_Q=[], FB_UID='', FB_T0=Date.now();
-function fbReady(){ return FB_STATE==='ready' || FB_STATE==='off'; }
+function fbReady(){ return FB_STATE==='ready' || FB_STATE==='off' || FB_STATE==='failed'; }
 function fbWhen(fn){ if(fbReady()) fn(); else FB_Q.push(fn); }
-function fbFlush(st){ FB_STATE=st; var q=FB_Q; FB_Q=[]; q.forEach(function(f){ try{ f(); }catch(e){ console.error(e); } }); if(st==='ready') opsStart(); }
+var FB_LATE=null;   /* progWatch: chạy sau cùng, sau khi kênh tiến độ đã mở */
+function fbFlush(st){
+  FB_STATE=st; var q=FB_Q; FB_Q=[];
+  q.forEach(function(f){ try{ f(); }catch(e){ console.error(e); } });
+  if(FB_LATE){ var l=FB_LATE; FB_LATE=null; try{ l(); }catch(e){ console.error(e); } }
+  if(st==='ready') opsStart();
+}
 function fbAuthWith(res){
   res=res||{};
   var hasAuth = typeof firebase!=='undefined' && firebase.auth;
   if(!hasAuth || res.fbOff || (!res.fbToken && res.fbOff===undefined)){ if(!fbReady()) fbFlush('off'); else if(FB_STATE!=='ready') FB_STATE='off'; return; }
   var uid=String(S.user&&S.user.id||'').slice(0,128), au=firebase.auth();
   if(FB_STATE==='ready' && FB_UID===uid) return;
-  if(FB_STATE!=='pending') FB_STATE='pending';
+  if(FB_STATE!=='pending' && FB_STATE!=='failed') FB_STATE='pending';
   fbAuthInit().then(function(){
     if(au.currentUser && au.currentUser.uid===uid){ FB_UID=uid; if(FB_STATE!=='ready') fbFlush('ready'); return; }
     if(!res.fbToken) return;
     var go=function(){ return au.signInWithCustomToken(res.fbToken); };
     return (au.setPersistence ? au.setPersistence(firebase.auth.Auth.Persistence.SESSION).then(go) : go())
-      .then(function(){ FB_UID=uid; fbFlush('ready'); });
-  }).catch(function(e){ console.warn('Firebase auth', e&&e.code); /* token cũ hết hạn: chờ dữ liệu mới có token mới */ });
+      .then(function(){ FB_UID=uid; fbFlush('ready'); if(isStaff() && S.adminTab==='progress') try{ goAdmin('progress'); }catch(e){} });
+  }).catch(function(e){
+    console.warn('Firebase auth', e&&e.code, e&&e.message);
+    /* không đăng nhập được: vẫn mở kênh (rules còn mở thì chạy bình thường); lần nạp dữ liệu sau thử lại */
+    if(FB_STATE==='pending') fbFlush('failed');
+  });
 }
 var FB_INIT=null;
 /* chờ Firebase khôi phục phiên đã lưu (F5) trước khi quyết định đăng nhập lại */
@@ -180,19 +190,21 @@ function fbAuthInit(){
   return FB_INIT;
 }
 /* phòng khi đăng nhập Firebase treo: sau 8 s vẫn mở kênh (rules mở thì chạy, rules khoá thì báo lỗi trong console) */
-setInterval(function(){ if(FB_STATE==='pending' && Date.now()-FB_T0>8000 && FB_Q.length){ var q=FB_Q; FB_Q=[]; q.forEach(function(f){ try{ f(); }catch(e){} }); } }, 2000);
+setInterval(function(){ if(FB_STATE==='pending' && Date.now()-FB_T0>8000 && (FB_Q.length||FB_LATE)){ var q=FB_Q; FB_Q=[]; q.forEach(function(f){ try{ f(); }catch(e){} }); if(FB_LATE){ var l=FB_LATE; FB_LATE=null; try{ l(); }catch(e){} } } }, 2000);
 function fbSignOut(){
   opsStop(); FB_STATE='unknown'; FB_UID=''; FB_Q=[];
   try{ if(typeof firebase!=='undefined' && firebase.auth) firebase.auth().signOut(); }catch(e){}
 }
 /* bọc các điểm mở kênh realtime: chờ đăng nhập Firebase; đã chuyển màn hình thì bỏ */
-['openReportChannel','openViewerChannel','openProgressChannel','liveStart'].forEach(function(name){
+var FB_NAV_BOUND={openReportChannel:1, openViewerChannel:1};   /* kênh gắn với 1 báo cáo: đã rời màn hình thì bỏ */
+['openReportChannel','openViewerChannel','openProgressChannel','progWatch','liveStart'].forEach(function(name){
   var f=window[name]; if(typeof f!=='function') return;
   window[name]=function(){
     var a=arguments, self=this, nav=(typeof NAV_SEQ!=='undefined')?NAV_SEQ:0;
     if(fbReady()) return f.apply(self,a);
     FB_T0=Date.now();
-    fbWhen(function(){ if(name==='liveStart' || (typeof NAV_SEQ==='undefined' || NAV_SEQ===nav)) f.apply(self,a); });
+    if(name==='progWatch'){ FB_LATE=function(){ f.apply(self,a); }; return; }
+    fbWhen(function(){ if(!FB_NAV_BOUND[name] || typeof NAV_SEQ==='undefined' || NAV_SEQ===nav) f.apply(self,a); });
   };
 });
 (function(){ var lw=liveWatch; liveWatch=function(scope,specs){ var a=arguments; if(fbReady()) return lw.apply(this,a); fbWhen(function(){ lw.apply(null,a); }); }; })();
@@ -246,7 +258,10 @@ function opsCovers(x){ var t=OPS.seenBy[x.by+'|'+x.a]; return t && Date.now()-t<
 function opsClean(cid){
   if(OPS.cleaned[cid]) return; OPS.cleaned[cid]=1;
   var lim=Date.now()-2*86400000;
-  try{ firebase.database().ref('ops/'+opsKey(cid)).orderByChild('at').endAt(lim).limitToFirst(200).once('value', function(sn){
-    var upd={}; sn.forEach(function(ch){ upd[ch.key]=null; }); if(Object.keys(upd).length) firebase.database().ref('ops/'+opsKey(cid)).update(upd);
-  }); }catch(e){}
+  try{ var pr=firebase.database().ref('ops/'+opsKey(cid)).orderByChild('at').endAt(lim).limitToFirst(200).once('value');
+    if(pr && pr.then) pr.then(function(sn){
+      var upd={}; sn.forEach(function(ch){ upd[ch.key]=null; });
+      if(Object.keys(upd).length) return firebase.database().ref('ops/'+opsKey(cid)).update(upd);
+    }).catch(function(e){ console.warn('ops clean', e&&e.code); });
+  }catch(e){}
 }

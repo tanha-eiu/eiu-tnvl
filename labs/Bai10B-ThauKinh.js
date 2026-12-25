@@ -44,13 +44,15 @@ function buildBang1(){
   h+='</tr></thead><tbody>';
   [1,2,3].forEach(function(i){
     h+='<tr><td class="rl">'+i+'</td>';
-    ['g2','b2','fz','dfz','d'].forEach(function(key){
+    ['g2','b2','fz','dfz'].forEach(function(key){
       h+='<td><input data-f="'+key+'-'+i+'"></td>';
     });
+    /* v31: d cho sẵn (không phải số liệu đo) */
+    h+='<td class="gv"><input data-f="d-'+i+'" value="'+[720,750,780][i-1]+'"></td>';
     h+='</tr>';
   });
   h+='<tr class="mean"><td class="rl">Trung bình</td>';
-  h+='<td></td><td></td><td><input data-f="fz-tb"></td><td><input data-f="dfz-tb"></td><td></td>';
+  h+='<td></td><td></td><td><input data-f="fz-tb"></td><td><input data-f="dfz-tb"></td><td class="na" title="Cột d không lấy trung bình"></td>';
   h+='</tr></tbody></table></div>';
   return h;
 }
