@@ -864,7 +864,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.25-1';
+var APP_VER = '2026.12.25-2';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -1369,12 +1369,18 @@ function obPaint(){
 window.addEventListener('online', function(){ obRetryNow(); });
 window.addEventListener('offline', obPaint);
 window.addEventListener('beforeunload', function(e){ if(OB.length){ e.preventDefault(); e.returnValue=''; } });
+/* v31: được phép TỰ vẽ lại màn hình (do realtime/tải ngầm) hay không.
+   Chỉ khi đang ở màn hình chính của 1 tab — KHÔNG khi đang chấm bài, xem báo
+   cáo của nhóm, xem trước mẫu hay màn hình con khác (S.subView). */
+function autoNavOK(){
+  return !!S.user && S.lab==null && !S.gradeCtx && !S.asGroup && !S.subView;
+}
 /* vẽ lại màn hình hiện tại, giữ vị trí cuộn */
 function rerenderKeep(){
   var y=window.scrollY;
   try{
     if(isStaff()){
-      if(S.gradeCtx) return;                      /* đang chấm bài: không vẽ đè */
+      if(!autoNavOK()) return;                    /* đang chấm bài / màn hình con: không vẽ đè */
       if(S.lab==null) goAdmin(S.adminTab||'submissions');
     }else if(S.lab==null && typeof goLabs==='function' && !S.svTab){ /* SV: màn hình chính tự vẽ khi chuyển tab */ }
   }catch(e){ console.error(e); }
@@ -1570,7 +1576,7 @@ function reloadView(silent){
     if(S.skDirty && !confirm('Có đánh giá kỹ năng chưa lưu. Tải lại sẽ bỏ phần này?')) return Promise.resolve();
   }
   var btn=document.getElementById('tbReload'); if(btn) btn.classList.add('spin');
-  var ctx=S.gradeCtx, lab=S.lab, nav=NAV_SEQ;
+  var ctx=S.gradeCtx, lab=S.lab, nav=NAV_SEQ, y0=window.scrollY;
   if(!silent){ dirty=false; S.skDraft=null; S.skDirty=false; S.mkOpts=null; }
   var done=function(){ if(btn) btn.classList.remove('spin'); if(!silent) showToast('Đã cập nhật dữ liệu mới nhất.','success'); };
   return loadBootstrap().then(function(){
@@ -1579,7 +1585,7 @@ function reloadView(silent){
     if(isStaff()){
       if(ctx) openGradeView(ctx.gid,ctx.course,ctx.lab);
       else if(S.asGroup && lab!=null) staffOpenReport(S.asGroup,lab);
-      else goAdmin(S.adminTab||'submissions');
+      else { goAdmin(S.adminTab||'submissions'); if(silent) window.scrollTo(0,y0); }
     }else{
       if(lab!=null) goReport(lab); else goLabs();
     }
@@ -1590,7 +1596,8 @@ function reloadView(silent){
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState!=='visible' || !S.user || !S.lastLoad) return;
   if(Date.now()-S.lastLoad<60000) return;
-  if(S.lab!=null || S.gradeCtx || S.skDirty || (typeof dirty!=='undefined'&&dirty)) return;
+  if(!autoNavOK() || S.skDirty || (typeof dirty!=='undefined'&&dirty)) return;
+  if((S.sch&&S.sch.dirty) || document.getElementById('rawSheet') || document.getElementById('lccView')) return;
   if(document.querySelector('#modalHost .modal-bg')) return;
   var a=document.activeElement; if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
   reloadView(true);
@@ -1695,7 +1702,7 @@ function showFab(on){document.getElementById('fabInsert').classList.toggle('hidd
 /* =================== SINH VIÊN: DANH SÁCH BÀI =================== */
 function goLabs(){
   if(!confirmLeaveDirty()) return;
-  NAV_SEQ++;
+  NAV_SEQ++; S.subView=null;
   closeReportChannel();
   showFab(false);
   var g=groupOf(S.user.groupId);
@@ -1922,7 +1929,7 @@ function closeModal(){if(typeof liveUnwatch==='function') liveUnwatch('rawview')
 /* =================== FORM BÁO CÁO =================== */
 function goReport(labNo){
   if(!confirmLeaveDirty()) return;
-  NAV_SEQ++;
+  NAV_SEQ++; S.subView=null;
   closeReportChannel();
   var g=groupOf(myGroupId());S.lab=labNo;
   var mod=getLabModule(g.course,labNo);
@@ -2987,7 +2994,7 @@ function goAdminGroup(id){
   goAdmin((S.adminLast&&S.adminLast[id])||g.items[0][0]);
 }
 function goAdmin(tab){
-  NAV_SEQ++;
+  NAV_SEQ++; S.subView=null;
   if(tab!=='raw' && typeof liveUnwatch==='function') liveUnwatch('raw');
   if(tab)S.adminTab=tab;showFab(false);S.gradeCtx=null;
   if(S.adminTab==='access' && !isAdmin()) S.adminTab='accounts';   /* mục chỉ dành cho admin */
@@ -3435,7 +3442,7 @@ function runDupScan(){
 
 /* ---- Màn hình chấm: xem toàn bộ báo cáo + đối chiếu ---- */
 function openGradeView(gid,course,lab){
-  NAV_SEQ++;
+  NAV_SEQ++; S.subView=null;
   closeProgressChannel();
   S.gradeCtx={gid:gid,course:course,lab:lab};
   var mod=getLabModule(course,lab);
@@ -4717,6 +4724,7 @@ function previewTemplate(course,lab){
   var mod=getLabModule(course,lab);
   if(!mod){ alert('Bài này chưa có mẫu báo cáo (module).'); return; }
   closeReportChannel(); closeProgressChannel(); showFab(false); S.gradeCtx=null;
+  NAV_SEQ++; S.subView='tpl';     /* v31: màn hình con — realtime không được kéo về danh sách */
 
   var h='<div class="backbar"><button class="back-btn" onclick="goAdmin(\'templates\')">‹ Quay lại</button><div class="crumbs"><a onclick="goAdmin(\'templates\')">Bài TN &amp; học liệu</a> › Xem mẫu</div></div>';
   h+='<div class="actionbar"><div>';

@@ -87,7 +87,7 @@ function liveOnSync(path, v){
 /* Đang nhập liệu thì chưa tải lại (tránh mất chữ đang gõ / đóng hộp thoại). */
 function liveBusy(){
   if(!S.user) return true;
-  if(S.lab!=null || S.gradeCtx || S.asGroup) return true;
+  if(S.lab!=null || S.gradeCtx || S.asGroup || S.subView) return true;
   if(document.querySelector('#modalHost .modal-bg') || document.getElementById('rawSheet') || document.getElementById('lccView')) return true;
   var a=document.activeElement;
   if(a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable)) return true;
@@ -171,7 +171,9 @@ function fbAuthWith(res){
     if(!res.fbToken) return;
     var go=function(){ return au.signInWithCustomToken(res.fbToken); };
     return (au.setPersistence ? au.setPersistence(firebase.auth.Auth.Persistence.SESSION).then(go) : go())
-      .then(function(){ FB_UID=uid; fbFlush('ready'); if(isStaff() && S.adminTab==='progress') try{ goAdmin('progress'); }catch(e){} });
+      .then(function(){ FB_UID=uid; fbFlush('ready');
+        /* v31: chỉ vẽ lại khi đang ở chính màn hình Tiến độ — không kéo GV ra khỏi bài đang chấm/xem */
+        if(isStaff() && S.adminTab==='progress' && !liveBusy()) try{ rerenderKeep(); }catch(e){} });
   }).catch(function(e){
     console.warn('Firebase auth', e&&e.code, e&&e.message);
     /* không đăng nhập được: vẫn mở kênh (rules còn mở thì chạy bình thường); lần nạp dữ liệu sau thử lại */
