@@ -129,7 +129,7 @@ input,textarea,select{font-family:var(--ui);color:var(--ink);}
 /* Nền = ảnh campus EIU (full-bleed). Chưa có ảnh → tự rơi về nền xanh EIU. */
 #loginScreen{position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;background:var(--eiu-dark);}
 #loginScreen::before{content:"";position:absolute;inset:0;background:var(--login-bg) center/cover no-repeat;}
-#loginScreen::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,22,42,.28) 0%,rgba(9,22,42,.52) 100%);}
+#loginScreen::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,0.32), rgba(255,255,255,0.32));}
 .login-card{position:relative;z-index:2;background:var(--paper);border-radius:var(--radius);overflow:hidden;width:100%;max-width:400px;box-shadow:var(--shadow-lg);}
 /* Header gọn, nằm trong card sáng — ảnh campus mới là điểm nhấn, card giữ trầm */
 .login-band{background:var(--paper);padding:30px 30px 6px;position:relative;}
@@ -864,7 +864,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.25-2';
+var APP_VER = '2026.12.26-1';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
