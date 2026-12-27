@@ -302,6 +302,8 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .sheet .dsub{text-align:center;font-size:14.5px;font-style:italic;color:var(--ink-soft);margin:0 0 22px;}
 
 table.info{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:14.5px;}
+table.info .name-add{margin-top:4px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);border:1px dashed var(--accent);border-radius:8px;cursor:pointer;}
+table.info .name-add:hover{background:var(--surface);}
 table.info td{border:1.5px solid var(--tbl-line);padding:6px 10px;vertical-align:top;}
 table.info .lb{color:var(--ink-soft);width:172px;font-family:var(--ui);font-size:14px;}
 table.info input{width:100%;border:none;background:transparent;border-bottom:1px dotted var(--line);font-family:var(--doc);font-size:14.5px;padding:4px 0;}
@@ -864,7 +866,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.26-1';
+var APP_VER = '2026.12.27-1';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -1194,7 +1196,7 @@ function normName(s){return (s||'').trim().toLowerCase().replace(/\s+/g,' ');}
 function checkMembers(report){
   var ms=membersOf(report.groupId);
   var listed=[];
-  for(var i=1;i<=5;i++){
+  for(var i=1;i<=NAME_MAX;i++){
     var v=report.data&&report.data.fields?report.data.fields['info-name'+i]:'';
     if(v&&v.trim()) listed.push(v.trim());
   }
@@ -2330,8 +2332,20 @@ function flashSync(el){
   el.classList.add('sync-flash');
   setTimeout(function(){ el.classList.remove('sync-flash'); },600);
 }
+/* gắn sự kiện sửa ô: đánh dấu chưa lưu + đồng bộ cho cả nhóm */
+function bindDocInput(e){
+  if(!e||e.__bound) return; e.__bound=1;
+  e.addEventListener('input',function(){
+    markDirty();
+    var k=e.dataset.f;
+    if(REALTIME_ON&&reportRef&&k&&k.indexOf('inline-')!==0){
+      broadcastField(k, e.tagName==='INPUT'?'input':'html', e.tagName==='INPUT'?e.value:e.innerHTML);
+    }
+  });
+}
 function applyRemoteField(key,kind,value){
   if(kind==='input'){
+    var mN=/^info-name(\d+)$/.exec(key); if(mN && !document.querySelector('#docRoot [data-f="'+key+'"]')) ensureNameSlots(+mN[1]);
     var el=document.querySelector('#docRoot [data-f="'+key+'"]');
     if(el&&el.tagName==='INPUT'&&document.activeElement!==el){ el.value=value; flashSync(el); }
   }else if(kind==='html'){
@@ -2385,15 +2399,8 @@ function initDoc(readonly,gradeMode){
       e.setAttribute('contenteditable','false');
     });
   }else{
-    document.querySelectorAll('#docRoot input, #docRoot [contenteditable]').forEach(function(e){
-      e.addEventListener('input',function(){
-        markDirty();
-        var k=e.dataset.f;
-        if(REALTIME_ON&&reportRef&&k&&k.indexOf('inline-')!==0){
-          broadcastField(k, e.tagName==='INPUT'?'input':'html', e.tagName==='INPUT'?e.value:e.innerHTML);
-        }
-      });
-    });
+    document.querySelectorAll('#docRoot input, #docRoot [contenteditable]').forEach(bindDocInput);
+    nameAddBtnSync();
 
     /* Giữ ô khi đặt con trỏ vào, nhả khi rời — gắn một lần ở #docRoot để các ô
        sinh ra về sau cũng nhận được. Ô công thức MathQuill cũng đi qua đây vì
@@ -2559,6 +2566,8 @@ function collectDocData(){
 }
 function loadDocData(d){
   if(!d)return;
+  var nMax=0; Object.keys(d.fields||{}).forEach(function(k){ var m=/^info-name(\d+)$/.exec(k); if(m&&String(d.fields[k]).trim()) nMax=Math.max(nMax,+m[1]); });
+  if(nMax>NAME_DEFAULT) ensureNameSlots(nMax);
   Object.keys(d.fields||{}).forEach(function(k){
     var el=document.querySelector('#docRoot [data-f="'+k+'"]');if(el&&el.tagName==='INPUT'){
       /* v31: ô có sẵn số liệu (td.gv) — bản lưu cũ để trống thì giữ giá trị mặc định */
@@ -2655,6 +2664,29 @@ function labWorkBlock(id,label){
 /* Khối thông tin đầu báo cáo (Lớp/Nhóm/Giờ học/Họ tên/Nhận xét GV) — giống hệt
    nhau ở mọi bài, mọi module chỉ cần gọi LabUtils.infoTable() một lần trong
    buildDoc(), không tự viết lại bảng này. */
+/* v31: ô Họ tên — mặc định 5 ô, thêm được tới NAME_MAX ô cho nhóm đông */
+var NAME_DEFAULT=5, NAME_MAX=10;
+function nameSlotHtml(i){ return '<input data-f="info-name'+i+'" placeholder="'+i+'." style="margin-bottom:3px;">'; }
+function nameSlotCount(){ return document.querySelectorAll('#nameSlots input').length; }
+function nameAddBtnSync(){ var b=document.querySelector('#docRoot .name-add'); if(b) b.style.display=nameSlotCount()>=NAME_MAX?'none':''; }
+/* thêm ô cho tới khi đủ n ô (khi nạp bài đã lưu / khi bạn cùng nhóm vừa thêm) */
+function ensureNameSlots(n){
+  var box=document.getElementById('nameSlots'); if(!box) return null;
+  n=Math.min(n,NAME_MAX); var el=null;
+  for(var i=nameSlotCount()+1;i<=n;i++){
+    box.insertAdjacentHTML('beforeend',nameSlotHtml(i));
+    el=box.lastElementChild;
+    if(LAB_MODE!=='edit') el.readOnly=true;
+    else if(typeof bindDocInput==='function') bindDocInput(el);
+  }
+  nameAddBtnSync();
+  return el;
+}
+function addNameSlot(focus){
+  var n=nameSlotCount(); if(n>=NAME_MAX) return;
+  var el=ensureNameSlots(n+1);
+  if(el&&focus) el.focus();
+}
 function labInfoTable(){
   var h='<table class="info"><tr>';
   h+='<td class="lb">Lớp</td><td><input data-f="info-class" placeholder="PHYS ..."></td>';
@@ -2663,7 +2695,11 @@ function labInfoTable(){
   h+='<div class="gv-area" data-f="info-gvnote" contenteditable="'+(LAB_MODE==='grade'?'true':'false')+'"></div></td></tr>';
   h+='<tr><td class="lb">Giờ học</td><td colspan="3"><input data-f="info-session" placeholder="VD: Thứ 3, tiết 7–9"></td></tr>';
   h+='<tr><td class="lb">Họ tên<span class="name-warn">Không ghi tên = không có điểm</span></td><td colspan="3">';
-  for(var i=1;i<=5;i++) h+='<input data-f="info-name'+i+'" placeholder="'+i+'." style="margin-bottom:3px;">';
+  h+='<div id="nameSlots">';
+  for(var i=1;i<=NAME_DEFAULT;i++) h+=nameSlotHtml(i);
+  h+='</div>';
+  /* v31: nhóm có thêm thành viên → thêm ô (chỉ khi đang viết) */
+  if(LAB_MODE==='edit') h+='<button type="button" class="name-add" onclick="addNameSlot(true)">+ Thêm ô họ tên</button>';
   h+='</td></tr></table>';
   return h;
 }
