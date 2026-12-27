@@ -349,12 +349,13 @@ function openReturnReport(gid, course, lab){
   var g=groupOf(gid);
   var b='<p style="margin:0 0 10px;">'+esc(course)+' · '+labTag(course,lab)+' · '+esc(g?g.name:gid)+'</p>'
     +'<div class="field"><label>Nhận xét, yêu cầu chỉnh sửa (sinh viên sẽ thấy)</label><textarea id="rtNote" rows="4" placeholder="Ví dụ: Tính lại sai số tuyệt đối ở bảng 2, bổ sung đơn vị."></textarea></div>'
-    +'<div class="field"><label>Hạn nộp lại</label><input id="rtDl" type="datetime-local" value="'+dv+'"></div>'
+    +'<div class="field"><label>Hạn nộp lại</label>'+dt24Html('rtDl',dv,'23:59')+'</div>'
     +'<label class="rt-remind"><input type="checkbox" id="rtRemind"'+(rtRemindPref()?' checked':'')+'> Gửi email nhắc nhóm trước hạn 24 giờ nếu chưa nộp lại</label>'
     +'<p class="tiny muted" style="margin:0;">Chỉ mở bài này cho nhóm sửa · quá hạn tự khoá · điểm hiện tại lưu làm điểm lần 1.</p>';
   modalOpen('Yêu cầu chỉnh sửa', b, '<button class="btn-ghost" onclick="closeModal()">Hủy</button><button class="btn-primary" onclick="sendReturnReport(\''+esc(gid)+'\',\''+esc(course)+'\','+lab+')">Trả bài</button>', 520);
 }
 function sendReturnReport(gid, course, lab){
+  if(!t24Guard(document.getElementById('modalHost'))) return;
   var note=document.getElementById('rtNote').value.trim(), dl=document.getElementById('rtDl').value;
   if(!note){ alert('Nhập nhận xét để sinh viên biết cần sửa gì.'); return; }
   if(!dl){ alert('Chọn hạn nộp lại.'); return; }
@@ -465,11 +466,12 @@ function rawReopenAsk(gid, lab){
   var d=lcNow(); d.setDate(d.getDate()+2); d.setHours(17,0,0,0);
   var p2=function(n){return n<10?'0'+n:''+n;}, dv=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T17:00';
   b+='</div><div class="raw-until"><label>Hoặc mở đến thời điểm cụ thể (VD: buổi sau làm tiếp)</label>'
-    +'<div><input type="datetime-local" id="rawUntil" value="'+dv+'"><button class="btn-primary" onclick="rawReopenAt(\''+esc(gid)+'\','+esc(JSON.stringify(lab))+')">Mở đến lúc này</button></div></div>';
+    +'<div>'+dt24Html('rawUntil',dv,'17:00')+'<button class="btn-primary" onclick="rawReopenAt(\''+esc(gid)+'\','+esc(JSON.stringify(lab))+')">Mở đến lúc này</button></div></div>';
   b+='<p class="tiny muted" style="margin:10px 0 0;">Hết thời gian mở lại sẽ tự khoá.</p>';
   modalOpen('Mở lại số liệu thô', b, null, 460);
 }
 function rawReopenAt(gid, lab){
+  if(!t24Guard(document.getElementById('modalHost'))) return;
   var v=(document.getElementById('rawUntil')||{}).value, t=v?new Date(v):null;
   if(!t || isNaN(t.getTime()) || t<=lcNow()){ alert('Chọn thời điểm sau hiện tại.'); return; }
   rawReopen(gid, lab, -1, t);
@@ -553,10 +555,10 @@ function rawView(gid, lab){
   '.rs-tbl{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;}',
   '.rs-tbl col.rs-c0w{width:96px;}',
   '@media (min-width:700px){ .rs-tbl col.rs-c0w{width:132px;} }',
-  '.rs-tbl th,.rs-tbl td{border-bottom:1px solid var(--line-soft);padding:5px 6px;text-align:center;}',
-  '.rs-tbl tr:last-child th,.rs-tbl tr:last-child td{border-bottom:none;}',
+  '.rs-tbl th,.rs-tbl td{border:1.5px solid var(--tbl-line);padding:5px 6px;text-align:center;}',
+  '',
   '.rs-tbl thead th{background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-soft);padding:8px 4px;line-height:1.3;}',
-  '.rs-tbl th.rs-c0{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:12px;font-weight:600;color:var(--ink);border-right:1px solid var(--line-soft);word-break:break-word;}',
+  '.rs-tbl th.rs-c0{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:12px;font-weight:600;color:var(--ink);border-right:1.5px solid var(--tbl-line);word-break:break-word;}',
   '.rs-tbl thead th.rs-c0{color:var(--ink-soft);font-size:12px;}',
   '.rs-tbl thead th.rs-top{border-bottom:1px solid var(--line-soft);color:var(--ink);}',
   '.rs-tbl td{min-width:0;}',

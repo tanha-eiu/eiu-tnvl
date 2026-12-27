@@ -302,6 +302,10 @@ table.list tr.clickable:hover td{background:var(--surface-hover);}
 .sheet .dsub{text-align:center;font-size:14.5px;font-style:italic;color:var(--ink-soft);margin:0 0 22px;}
 
 table.info{width:100%;border-collapse:collapse;margin-bottom:24px;font-size:14.5px;}
+input.t24{font-variant-numeric:tabular-nums;letter-spacing:.02em;}
+input.t24.bad{border-color:#d93025!important;background:#fdecea;}
+.dt24{display:flex;gap:6px;align-items:center;}
+.dt24 .dt24-d{flex:1;min-width:0;} .dt24 .dt24-t{width:78px;flex:none;}
 table.info .name-add{margin-top:4px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);border:1px dashed var(--accent);border-radius:8px;cursor:pointer;}
 table.info .name-add:hover{background:var(--surface);}
 table.info td{border:1.5px solid var(--tbl-line);padding:6px 10px;vertical-align:top;}
@@ -866,7 +870,7 @@ var GAS_VER_NEEDED = 26;  /* v26: thống kê truy cập chỉ dành cho admin *
 /* Dấu phiên bản của chính file index.html này. Hiện trên thanh công cụ để biết
    ngay trình duyệt đang chạy bản nào — tránh mất thời gian đoán xem file đã
    được tải lại chưa. TĂNG MỖI LẦN SỬA index.html. */
-var APP_VER = '2026.12.27-1';
+var APP_VER = '2026.12.27-2';
 function paintVer(){
   var el=document.getElementById('tbVer'); if(!el) return;
   var g=Number(S.gasVer||0);
@@ -3905,6 +3909,65 @@ function publishGrades(cid,on){
   }).catch(function(err){ updateToast(tId,'Không kết nối được máy chủ.','error'); console.error(err); });
 }
 
+/* v31: Ô nhập giờ dạng 24h (HH:MM) — thay <input type="time">/"datetime-local",
+   vốn hiện SA/CH theo cài đặt máy. Gõ 1400, 14h, 14h30, 7:30, 730 đều được,
+   rời ô tự chuẩn hoá thành 14:00, 14:30, 07:30. Đọc giá trị vẫn bằng .value. */
+function t24Norm(v){
+  v=String(v==null?'':v).trim().toLowerCase().replace(/\s+/g,'');
+  if(!v) return '';
+  var m=/^(\d{1,2})(?:[:h.g](\d{0,2}))?$/.exec(v) || /^(\d{1,2})(\d{2})$/.exec(v);
+  if(!m) return null;
+  var h=+m[1], mi=m[2]?+m[2]:0;
+  if(m[2]&&m[2].length===1) mi=+m[2]*10;
+  if(h>23||mi>59) return null;
+  return (h<10?'0':'')+h+':'+(mi<10?'0':'')+mi;
+}
+function t24Html(id,val,title,extra){
+  var n=t24Norm(val);
+  return '<input id="'+id+'" class="t24'+(extra?' '+extra:'')+'" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"'
+    +' value="'+esc(n||'')+'"'+(title?' title="'+esc(title)+'"':'')+'>';
+}
+/* ngày + giờ 24h; ô ẩn #id giữ 'YYYY-MM-DDTHH:mm' như datetime-local cũ */
+function dt24Html(id,val,defTime){
+  val=String(val||''); var d=val.slice(0,10), t=val.slice(11,16);
+  return '<span class="dt24" data-def="'+esc(defTime||'23:59')+'"><input type="hidden" id="'+id+'" value="'+esc(val)+'">'
+    +'<input type="date" class="dt24-d" value="'+esc(d)+'">'+t24Html('',t,'Giờ (24h)','dt24-t').replace(' id=""','')+'</span>';
+}
+function dt24Sync(box){
+  var hid=box.querySelector('input[type=hidden]'), d=box.querySelector('.dt24-d'), te=box.querySelector('.dt24-t');
+  if(!d.value){ hid.value=''; return; }
+  var t=t24Norm(te.value);
+  if(t===''){ t=box.dataset.def||'23:59'; }
+  hid.value = t ? d.value+'T'+t : '';
+}
+/* còn ô giờ sai trong khung đang mở? → báo, không lưu */
+function t24Guard(scope){
+  var bad=null;
+  (scope||document).querySelectorAll('input.t24').forEach(function(e){
+    var n=t24Norm(e.value);
+    if(n===null){ e.classList.add('bad'); bad=bad||e; } else { e.classList.remove('bad'); e.value=n; }
+  });
+  (scope||document).querySelectorAll('.dt24').forEach(dt24Sync);
+  if(bad){ alert('Giờ "'+bad.value+'" không hợp lệ. Nhập theo dạng 24 giờ, ví dụ 07:30 hoặc 14:00.'); bad.focus(); return false; }
+  return true;
+}
+document.addEventListener('input',function(e){
+  var el=e.target; if(!el.classList||!el.classList.contains('t24')) return;
+  el.classList.remove('bad');
+  var v=el.value.replace(/[^0-9:hHgG.]/g,'');
+  if(/^\d{4}$/.test(v) && e.inputType!=='deleteContentBackward') v=v.slice(0,2)+':'+v.slice(2);
+  if(v!==el.value) el.value=v;
+  var box=el.closest('.dt24'); if(box) dt24Sync(box);
+});
+document.addEventListener('change',function(e){
+  var box=e.target.closest&&e.target.closest('.dt24'); if(box) dt24Sync(box);
+});
+document.addEventListener('focusout',function(e){
+  var el=e.target; if(!el.classList||!el.classList.contains('t24')) return;
+  var n=t24Norm(el.value);
+  if(n===null) el.classList.add('bad'); else { el.value=n; el.classList.remove('bad'); }
+  var box=el.closest('.dt24'); if(box) dt24Sync(box);
+});
 /* <input type="datetime-local"> dùng giờ ĐỊA PHƯƠNG dạng 'YYYY-MM-DDTHH:mm',
    còn hệ thống lưu ISO (UTC). Hai hàm này đổi qua lại cho đúng múi giờ, tránh
    lệch 7 tiếng khi hiển thị lại hạn nộp đã lưu. */
@@ -4031,8 +4094,8 @@ function classFormFields(c){
     x+='<select id="'+pre+'Day"><option value="">— chọn thứ —</option>';
     THU_LIST.forEach(function(t){ x+='<option value="'+t+'"'+(Number(day)===t?' selected':'')+'>'+thuName(t)+'</option>'; });
     x+='</select>';
-    x+='<input id="'+pre+'Start" type="time" value="'+esc(a||'')+'" title="Giờ vào lớp"><span class="cl-dash">–</span>';
-    x+='<input id="'+pre+'End" type="time" value="'+esc(b||'')+'" title="Giờ tan lớp">';
+    x+=t24Html(pre+'Start',a,'Giờ vào lớp (24h)')+'<span class="cl-dash">–</span>';
+    x+=t24Html(pre+'End',b,'Giờ tan lớp (24h)');
     return x+'</div>';
   };
   h+='<div class="field"><label>Thời gian học (hằng tuần)</label>'
@@ -4067,13 +4130,14 @@ function openAddClass(){
   DB.courses.forEach(function(c){h+='<option value="'+c.code+'">'+c.code+' — '+c.name+'</option>';});
   h+='</select></div>';
   h+=classFormFields(null);
-  h+='<div class="field"><label>Hạn nộp báo cáo cuối kỳ <span class="muted">(để trống nếu chưa đặt)</span></label><input id="clDeadline" type="datetime-local"></div>';
+  h+='<div class="field"><label>Hạn nộp báo cáo cuối kỳ <span class="muted">(để trống nếu chưa đặt)</span></label>'+dt24Html('clDeadline','','23:59')+'</div>';
   h+=clRemindField(false);
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
   h+='<button class="btn-primary" onclick="addClass()">Tạo lớp</button></div></div></div>';
   document.getElementById('modalHost').innerHTML=h;
 }
 function addClass(){
+  if(!t24Guard(document.getElementById('modalHost'))) return;
   var n=document.getElementById('clName').value.trim();
   if(!n){alert('Nhập tên lớp');return;}
   var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang tạo…';}
@@ -4101,7 +4165,7 @@ function openEditClass(cid){
   h+='</select></div>';
   h+=classFormFields(c);
   h+='<div class="field"><label>Hạn nộp báo cáo cuối kỳ <span class="muted">(để trống = không giới hạn)</span></label>'
-   +'<input id="clDeadline" type="datetime-local" value="'+isoToLocalInput(c.deadline)+'"></div>';
+   +dt24Html('clDeadline',isoToLocalInput(c.deadline),'23:59')+'</div>';
   h+=clRemindField(!!c.mailRemind);
   h+='<p class="tiny muted" style="margin:6px 0 0;">Thay đổi thời gian học không cập nhật lịch đã tạo.</p>';
   h+='</div><div class="modal-foot"><button class="btn-ghost" onclick="closeModal()">Hủy</button>';
@@ -4109,6 +4173,7 @@ function openEditClass(cid){
   document.getElementById('modalHost').innerHTML=h;
 }
 function saveEditClass(cid){
+  if(!t24Guard(document.getElementById('modalHost'))) return;
   var name=document.getElementById('clName').value.trim();
   var course=document.getElementById('clCourse').value;
   var btn=document.querySelector('.modal-foot .btn-primary'); if(btn){btn.disabled=true;btn.textContent='Đang lưu…';}
@@ -4719,6 +4784,7 @@ function doImportPreviewFromText(){
   renderImportPreviewTable();
 }
 function doImportConfirm(){
+  if(!t24Guard(document.getElementById('modalHost'))) return;
   var mode=document.getElementById('impClassMode').value;
   var payload={rows: IMPORT_ROWS.filter(function(r){return r.status==='ok';})
     .map(function(r){return {uid:r.uid, mssv:r.mssv, name:r.name, email:r.email||''};})};
